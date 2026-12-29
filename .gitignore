@@ -1,0 +1,21 @@
+# 运行时产物，不进版本库
+pet/pet-state.json
+pet/data/
+docs/reports/
+
+# 临时文件
+*.log
+*.tmp
+
+# 本机进度、导入缓存和临时打包文件
+/SESSION_PROGRESS.md
+/pet/preview/
+/dist/
+/BailongPet/
+/Bailong-v1/
+.env
+.env.*
+auth.json
+config.toml
+*.zip
+*.webm
