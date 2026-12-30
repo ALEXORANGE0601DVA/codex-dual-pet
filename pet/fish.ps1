@@ -55,7 +55,7 @@ function Stop-FishAction {
 
 function Start-FishAction {
   param([string]$Id, [long]$Now = [Environment]::TickCount64)
-  if ($script:Dragon) { return }
+  if ($script:Dragon -or $script:State.Character -eq 'hajimi') { return }
   if ($Id -eq 'random') {
     $Id = $script:FishActions.Keys | Where-Object { $_ -ne $script:State.FishAction.Id } | Get-Random
   }
@@ -91,7 +91,7 @@ function Update-FishAction {
 
 function Select-FishLook {
   param([string]$File)
-  if ($script:Dragon) { return }
+  if ($script:Dragon -or $script:State.Character -eq 'hajimi') { return }
   if (-not (Set-Look -File $File)) {
     Show-Bubble -Text '这张形象暂时无法加载，已保留原形象' -Seconds 4
     Sync-Frame

@@ -14,7 +14,7 @@ public sealed class PetPanelView : Control {
     public string Command { get; private set; }
     public string Headline, Status;
     public Image Hero;
-    public bool Dragon;
+    public string Character="fish";
     public string[] Commands { get { return items.ConvertAll(x => x.Id).ToArray(); } }
 
     sealed class Item {
@@ -35,8 +35,11 @@ public sealed class PetPanelView : Control {
     };
     static Color Hex(int code) { return Color.FromArgb(255,Color.FromArgb(code)); }
     static readonly Color Ink=Hex(0x222640), Sub=Hex(0x616981), Line=Hex(0xe2e5ef), Paper=Hex(0xf7f8fc);
-    Color Accent { get { return Hex(Dragon ? 0x7253ce : 0x186dbc); } }
-    Color Wash { get { return Hex(Dragon ? 0xf1edff : 0xe6f3ff); } }
+    Color Theme(int fish, int dragon, int hajimi) {
+        return Hex(Character == "hajimi" ? hajimi : Character == "dragon" ? dragon : fish);
+    }
+    Color Accent { get { return Theme(0x186dbc,0x7253ce,0x05776f); } }
+    Color Wash { get { return Theme(0xe6f3ff,0xf1edff,0xe1f8f2); } }
     string hover="", pressed="", keyboard="";
     bool moving;
     Point origin, anchor;
@@ -197,7 +200,7 @@ public sealed class PetPanelView : Control {
     }
     void PaintHead(Graphics g) {
         var header=new Rectangle(0,0,DesignWidth,124);
-        using(var b=new LinearGradientBrush(header,Dragon?Hex(0xe1d8ff):Hex(0xcfeaff),Hex(0xfafaff),14f))
+        using(var b=new LinearGradientBrush(header,Theme(0xcfeaff,0xe1d8ff,0xc0f1e5),Hex(0xfafaff),14f))
             g.FillRectangle(b,header);
         Dot(g,Color.FromArgb(155,Color.White),76,64,52);
         Star(g,19,41,7,Color.White); Star(g,120,24,6,Hex(0xffb955));
@@ -244,9 +247,10 @@ public sealed class PetPanelView : Control {
                 Label(g,text,new Rectangle(x,cy+8,w,26),13,Accent,true); break;
             case "look": case "action":
                 Round(g,b,13,fill,on || hot?Accent:Line,on?2:1);
-                int size=Math.Min(h-32,w-8);
                 if(item.Art!=null) {
-                    g.DrawImage(item.Art,new Rectangle(cx-size/2,y+(h-24-size)/2,size,size));
+                    float scale=Math.Min((w-8f)/item.Art.Width,(h-32f)/item.Art.Height);
+                    int imageW=(int)Math.Round(item.Art.Width*scale), imageH=(int)Math.Round(item.Art.Height*scale);
+                    g.DrawImage(item.Art,new Rectangle(cx-imageW/2,y+(h-24-imageH)/2,imageW,imageH));
                 } else Icon(g,"looks",Sub,cx,cy-10);
                 Label(g,text,new Rectangle(x+2,b.Bottom-28,w-4,24),w<95?12:14,label,on);
                 if(on) {

@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 $pet=Join-Path $PSScriptRoot '..\pet'
 $source=[IO.File]::ReadAllText((Join-Path $pet 'balance-pet.ps1'))
-foreach($name in 'sprite-frames','fish','fish-effects','bailong','window-interaction','panel-art','pet-panel'){
+foreach($name in 'sprite-frames','fish','fish-effects','bailong','hajimi','window-interaction','panel-art','pet-panel'){
   . (Join-Path $pet "$name.ps1")
 }
 function Assert-Panel($Pass,[string]$Reason){ if (-not $Pass){ throw $Reason } }
@@ -30,11 +30,12 @@ Add-Type -TypeDefinition $art -ReferencedAssemblies @([Drawing.Bitmap].Assembly.
 $script:AssetDir=Join-Path $pet 'assets'
 $script:CanvasW=340; $script:SpriteW=320; $script:SpriteH=400; $script:SpriteX=10; $script:SpriteY=84
 $script:BaseX=40; $script:BaseY=40; $script:PetSize=[Drawing.Size]::new(340,562)
-$script:State=@{ Character='fish'; BailongLook='dynamic'; NoActivate=$true; ShowStats=$true
+$script:State=@{ Character='fish'; BailongLook='dynamic'; HajimiLook='anime'; NoActivate=$true; ShowStats=$true
   BodyPercent=100; BadgePercent=100; FishClickActions=@{} }
 $script:Form=[BalancePetForm]::new()
 $script:BailongClips=Get-BailongLibrary
 $script:BailongLooks=Get-BailongLooks
+$script:HajimiLooks=Get-HajimiLooks
 $script:saves=0
 function Invoke-TestButton([string]$Id) {
   $v=$script:PetPanel.View
@@ -60,6 +61,16 @@ try {
   $null=$panel.Window.Handle
   $v=$panel.View
   Assert-Panel ($panel.Window.NoActivate -and -not $script:saves) 'Opening changed focus preference or saved state'
+  $characters=@('fish')
+  if($script:BailongClips){ $characters+='dragon' }
+  if($script:HajimiLooks.Count){ $characters+='hajimi' }
+  $edge=149
+  foreach($id in $characters){
+    $r=$v.Area($id)
+    Assert-Panel ($r.Left -eq $edge+2 -and $r.Width -ge 76) "Overlapping or missing selector $id"
+    $edge=$r.Right
+  }
+  Assert-Panel ($edge -eq 385) 'Character selector did not use the header width'
   foreach($dpi in 96,120,144,192){
     $work=[Drawing.Rectangle]::new(-1280,0,1280,720)
     $rect=Get-PetPanelBounds $work ([Drawing.Rectangle]::new(-1220,450,340,562)) $dpi
@@ -116,6 +127,42 @@ try {
     }
     Invoke-TestButton 'fish'
   }
+  if ($script:HajimiLooks.Count) {
+    Invoke-TestButton 'bindings'
+    $script:State.Bubble='额度快用完了：5h 9%'
+    Invoke-TestButton 'hajimi'
+    Assert-Panel ($v.Character -eq 'hajimi' -and $panel.Tab -eq 'looks' -and $v.Area('bindings').IsEmpty) 'Hajimi inherited fish bindings'
+    Assert-Panel ($panel.Looks.Count -eq $script:HajimiLooks.Count -and $v.Hero) 'Hajimi art or looks missing'
+    $skinIds=@($script:HajimiLooks.Keys)
+    for($i=0; $i -lt $skinIds.Count; $i++) {
+      $skin=$skinIds[$i]
+      Invoke-TestButton "look-$i"
+      Assert-Panel ($script:State.HajimiLook -eq $skin -and $v.Headline -eq $script:HajimiLooks[$skin] -and $v.Hero) "Wrong Hajimi look $skin"
+    }
+    if ($skinIds.Count -gt 1) {
+      Invoke-TestButton 'shuffle'
+      Assert-Panel ($script:State.HajimiLook -ne $skinIds[-1]) 'Hajimi shuffle repeated'
+    }
+    foreach ($skin in $skinIds) {
+      $actionSkin = if ($skin -eq 'tang') { 'tang' } else { 'anime' }
+      Invoke-TestButton ('look-'+[array]::IndexOf($skinIds,$skin))
+      Invoke-TestButton 'actions'
+      Assert-Panel ($v.Area('bindings').IsEmpty -and $v.Area('group-0').IsEmpty) 'Other character actions leaked'
+      foreach ($option in $itemHajimiActions.DropDownItems | Where-Object Tag) {
+        $id=$option.Tag
+        Assert-Panel ($panel.Art["hajimi-action|$id|$actionSkin"]) "Missing thumbnail for $skin $id"
+        Invoke-TestButton "play-$id"
+        Assert-Panel ($script:State.HajimiAction.Id -eq $id -and $script:State.HajimiLook -eq $skin) "Hajimi action mismatch $skin $id"
+      }
+      Invoke-TestButton 'looks'
+    }
+    Assert-Panel ($script:State.Bubble -eq '额度快用完了：5h 9%') 'Hajimi hid the current alert'
+    Invoke-TestButton 'fish'
+    Assert-Panel ($v.Headline -eq '无语凝视' -and (Get-FishClickAction) -eq 'bubbles') 'Hajimi changed the saved fish'
+    Invoke-TestButton 'hajimi'
+    Assert-Panel ($script:State.HajimiLook -eq $skin -and $v.Headline -eq $script:HajimiLooks[$skin]) 'Hajimi look was not restored'
+    Invoke-TestButton 'fish'
+  }
   Invoke-TestButton 'settings'
   Invoke-TestButton 'BadgePercent-85'
   Invoke-TestButton 'BodyPercent-120'
@@ -129,6 +176,7 @@ try {
 } finally {
   Close-PetPanel
   Close-BailongPlayer
+  Close-HajimiPlayer
   if ($menu){$menu.Dispose()}
   $script:Form.Dispose()
   foreach ($image in $script:Sprites.Values) { $image.Dispose() }

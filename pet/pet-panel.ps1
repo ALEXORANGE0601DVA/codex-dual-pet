@@ -40,6 +40,9 @@ function Get-PanelThumbnail {
   $cache = $script:PetPanel.Art
   $key = "$Kind|$Id"
   if ($Kind -eq 'action') { $key += "|$script:LookIndex" }
+  if ($Kind -eq 'hajimi-action') {
+    $key += $(if ($script:State.HajimiLook -eq 'tang') { '|tang' } else { '|anime' })
+  }
   if (-not $cache.ContainsKey($key)) {
     try { $cache[$key] = New-PanelArt -Kind $Kind -Id $Id }
     catch {
@@ -60,7 +63,7 @@ function Add-PanelGrid {
   param($Options,[string]$Kind,[int]$Columns,[int]$Rows,[int]$Top,[int]$Bottom)
   $p=$script:PetPanel
   $v=$p.View
-  $isLook=$Kind -in 'fish','dragon'
+  $isLook=$Kind -in 'fish','dragon','hajimi'
   $space=$Rows*$Columns
   $pages=[Math]::Max(1,[int][Math]::Ceiling($Options.Count / $space))
   if ($pages -gt 1) {
@@ -124,7 +127,13 @@ function Add-PanelSettings {
 function Add-PanelActions {
   $p=$script:PetPanel
   $v=$p.View
-  if ($v.Dragon) {
+  if ($v.Character -eq 'hajimi') {
+    $entries=@($itemHajimiActions.DropDownItems | Where-Object Tag)
+    Add-PanelGrid $entries 'hajimi-action' 4 2 191 524
+    $note = if ($script:State.HajimiLook -in 'anime','tang') { '点击动作即可播放，结束后恢复原状态' }
+            else { '点播时借用原版动作，结束后自动换回当前形象' }
+    $v.Add('note','',$note,18,534,424,32,$false,$null)
+  } elseif ($v.Character -eq 'dragon') {
     foreach ($i in 0..2) {
       $group=$itemActions.DropDownItems[$i]
       $v.Add('group',"group-$i",$group.Text,(18+143*$i),187,138,31,($p.Group -eq $i),$null)
@@ -154,27 +163,46 @@ function Add-PanelBindings {
   $v.Add('group','back-actions','返回动作',18,519,424,43,$true,$null)
 }
 
+function Add-PanelCharacters {
+  $p=$script:PetPanel
+  $buttons=[ordered]@{ fish=$itemFish }
+  if ($script:BailongClips) { $buttons.dragon=$itemDragon }
+  if ($script:HajimiLooks.Count) { $buttons.hajimi=$itemHajimi }
+  # Keep the same inset and two-pixel gap for one, two or three characters.
+  $i=0
+  foreach($id in $buttons.Keys) {
+    $left=[int](236*$i/$buttons.Count)
+    $i++
+    $right=[int](236*$i/$buttons.Count)
+    $p.Targets[$id]=$buttons[$id]
+    $p.View.Add('switch',$id,$buttons[$id].Text,(151+$left),70,($right-$left-2),32,($p.View.Character -eq $id),$null)
+  }
+}
+
 function Update-PetPanel {
   $p=$script:PetPanel
   if (-not $p -or $p.Applying) {return}
   try {
     $s=$script:State
     $v=$p.View
-    $dragon=[bool]$script:Dragon
-    if ($v.Dragon -ne $dragon -and $p.Tab -eq 'bindings') { $p.Tab='looks' }
-    $v.Dragon=$dragon
+    $v.Character=if ($script:Dragon) {'dragon'} elseif ($s.Character -eq 'hajimi') {'hajimi'} else {'fish'}
+    if ($v.Character -ne 'fish' -and $p.Tab -eq 'bindings') { $p.Tab='looks' }
     $status=if($s.TaskWaiting){'等你回复'}elseif($s.TaskBusy){'工作中'}else{'待机中'}
     if($v.Status -ne $status) { $v.Status=$status; $v.Invalidate() }
     $p.Window.NoActivate=$s.NoActivate
-    $key=@($dragon,$s.BailongLook,$s.SmartLooks,$script:LookIndex,$script:FishClickMenu.Text,
+    $key=@($v.Character,$s.HajimiLook,$s.BailongLook,$s.SmartLooks,$script:LookIndex,$script:FishClickMenu.Text,
       $s.BodyPercent,$s.BadgePercent,$s.NoActivate,$s.ShowStats,$s.AutoHideFullscreen,$s.NotifyRecovery,
       $p.Tab,$p.Group,$p.Page) -join '|'
     if($p.Key -ceq $key){ return }
     $v.ResetItems()
     $v.Hero=$null
     if ($p.Art.Count -gt 60) { Clear-PanelThumbnails $p }
-    $p.Targets=@{ fish=$itemFish; dragon=$itemDragon; smart=$itemSmartLooks }
-    if($dragon) {
+    $p.Targets=@{ smart=$itemSmartLooks }
+    if ($v.Character -eq 'hajimi') {
+      $p.Looks=@($itemHajimiLook.DropDownItems | Where-Object Tag)
+      $v.Headline=$script:HajimiLooks[$s.HajimiLook]
+      $v.Hero=Get-PanelThumbnail 'hajimi' $s.HajimiLook
+    } elseif ($v.Character -eq 'dragon') {
       $p.Looks=@($itemBailongLook.DropDownItems | Where-Object Tag)
       $v.Headline=if ($s.BailongLook -eq 'dynamic') {'原版动态'} else { $script:BailongLooks[$s.BailongLook].Name }
       $v.Hero=Get-PanelThumbnail 'dragon' $s.BailongLook
@@ -185,8 +213,7 @@ function Update-PetPanel {
       $v.Hero=Get-PanelThumbnail 'fish' $current.Tag
     }
     $v.Add('close','close','',414,13,30,30,$false,$null)
-    $v.Add('switch','fish','大肥鱼',151,70,$(if($script:BailongClips){116}else{234}),32,(-not $dragon),$null)
-    if ($script:BailongClips) { $v.Add('switch','dragon','白龙',269,70,116,32,$dragon,$null) }
+    Add-PanelCharacters
     $v.Add('tab','looks','形象',8,124,148,51,($p.Tab -eq 'looks'),$null)
     $v.Add('tab','actions','动作',156,124,148,51,($p.Tab -in 'actions','bindings'),$null)
     $v.Add('tab','settings','设置',304,124,148,51,($p.Tab -eq 'settings'),$null)
@@ -196,7 +223,10 @@ function Update-PetPanel {
       'actions' { Add-PanelActions }
       'bindings' { Add-PanelBindings }
       'looks' {
-        if($dragon) {
+        if ($v.Character -eq 'hajimi') {
+          Add-PanelGrid $p.Looks 'hajimi' 4 2 191 524
+          $v.Add('note','','切换角色时会保留选中的形象',18,534,424,32,$false,$null)
+        } elseif ($v.Character -eq 'dragon') {
           Add-PanelGrid $p.Looks 'dragon' 3 2 191 500
           if ($script:BailongLooks.Count) {
             $v.Add('toggle','smart','智能表情|根据任务、闲置时间和额度临时切换',18,513,424,54,$s.SmartLooks,$null)
@@ -204,7 +234,7 @@ function Update-PetPanel {
         } else { Add-PanelGrid $p.Looks 'fish' 5 3 191 500 }
       }
     }
-    if(-not $dragon -and $p.Tab -in 'actions','looks') {
+    if($v.Character -eq 'fish' -and $p.Tab -in 'actions','looks') {
       $v.Add('bind','bindings',($script:FishClickMenu.Text+'|只对当前大肥鱼形象生效'),18,513,424,54,$false,$null)
     }
     $p.Key=$key
@@ -232,7 +262,7 @@ function Invoke-PetPanelCommand {
     } elseif ($p.Targets.ContainsKey($Command)) {
       $p.Targets[$Command].PerformClick()
       if ($Command -like 'bind-*') { $p.Tab='actions' }
-      if ($Command -in 'fish','dragon') { $p.Page=-1 }
+      if ($Command -in 'fish','dragon','hajimi') { $p.Page=-1 }
     }
   } catch { Stop-PanelOnError $_ }
   finally { $p.Applying=$false }

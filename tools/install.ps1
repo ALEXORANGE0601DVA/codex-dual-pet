@@ -35,7 +35,7 @@ $pluginSource = Join-Path $repoRoot 'plugin\plugins\balance'
 $marketplaceSource = Join-Path $repoRoot 'plugin\.agents\plugins\marketplace.json'
 # Validate the source before stopping a running copy or modifying its installation.
 $petFiles = @('balance-pet.ps1', 'pet-host.ps1', 'pet-recovery.ps1', 'account-client.ps1', 'rollout-files.ps1', 'usage-reader.ps1',
-    'task-activity.ps1', 'task-wait-source.ps1', 'TaskWaitStatus.cs', 'TaskStore.cs', 'task-activity-store.mjs', 'window-interaction.ps1', 'sprite-frames.ps1', 'fish.ps1', 'fish-effects.ps1', 'bailong.ps1',
+    'task-activity.ps1', 'task-wait-source.ps1', 'TaskWaitStatus.cs', 'TaskStore.cs', 'task-activity-store.mjs', 'window-interaction.ps1', 'sprite-frames.ps1', 'fish.ps1', 'fish-effects.ps1', 'bailong.ps1', 'hajimi.ps1',
     'pet-panel.ps1', 'PetPanel.cs', 'panel-art.ps1', 'start-pet.ps1', 'winless-launch.ps1',
     'launch_balance_pet.cmd', '启动余额桌宠.cmd', '启动余额桌宠.vbs')
 $pluginFiles = @('.codex-plugin\plugin.json', '.mcp.json', 'account.mjs', 'server.mjs',
@@ -61,6 +61,19 @@ $cacheRoot   = Join-Path $CodexHome 'plugins\cache\local\balance'
 Write-Host ('Codex home : ' + $CodexHome)
 Write-Host ('桌宠副本   : ' + $liveRoot)
 Write-Host ('插件目录   : ' + $marketplace)
+
+# Only install listed package files. Leave user preferences and unrelated
+# files alone, including when refreshing an existing plugin cache.
+function Copy-PetPackageFiles {
+  param([string]$Source, [string]$Destination, [string[]]$Files, [switch]$Optional)
+  foreach ($relativePath in $Files) {
+    $filePath = Join-Path $Source $relativePath
+    if ($Optional -and -not [IO.File]::Exists($filePath)) { continue }
+    $outPath = Join-Path $Destination $relativePath
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outPath))
+    [IO.File]::Copy($filePath, $outPath, $true)
+  }
+}
 
 # A script name in an editor, test, command string or another installation
 # must never be treated as the installed pet. Accept the two shipped launchers.
@@ -122,10 +135,26 @@ if ($NoRestart) {
 Write-Host '=== 2) 桌宠本体 -> 常驻目录 ==='
 New-Item -ItemType Directory -Force -Path (Join-Path $liveRoot 'assets') | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $liveRoot 'data') | Out-Null
-foreach ($file in $petFiles) {
-  Copy-Item -LiteralPath (Join-Path $petSource $file) -Destination $liveRoot -Force
+Copy-PetPackageFiles $petSource $liveRoot $petFiles
+$fishAssets = Get-ChildItem -LiteralPath $assetSource -File -Filter 'pet-*.png' | Where-Object {
+  $_.BaseName -match '^pet-(base|normal|blink|happy|sad|sleepy|working-atlas-v1|look-.+)$'
 }
-Get-ChildItem -LiteralPath $assetSource -File | Copy-Item -Destination (Join-Path $liveRoot 'assets') -Force
+Copy-PetPackageFiles $assetSource (Join-Path $liveRoot 'assets') $fishAssets.Name
+
+# Hajimi artwork is optional. Keep paths and upstream notices together.
+$hajimiSource = Join-Path $assetSource 'hajimi'
+if (Test-Path -LiteralPath $hajimiSource -PathType Container) {
+  $hajimiFiles = @('README.md', 'licenses\gemini\LICENSE', 'licenses\hachi\LICENSE',
+    'licenses\hachi\ARTWORK_LICENSE.md', 'licenses\hachi\VOICE_LICENSE.md',
+    'licenses\hachi\NOTICE.md', 'licenses\hachi\LICENSES\CC-BY-NC-SA-4.0.txt', 'anime\sit_blink.png')
+  $hajimiFiles += foreach ($skin in 'classic','prism','eunuch','minister','emperor') { "$skin\sit.png" }
+  $hajimiFiles += foreach ($skin in 'anime','tang') {
+    foreach ($pose in 'sit','sit_happy','sit_hug','sit_sleep','hang','noodle_held','noodle_panic','noodle_reach','noodle_work') {
+      "$skin\$pose.png"
+    }
+  }
+  Copy-PetPackageFiles $hajimiSource (Join-Path $liveRoot 'assets\hajimi') $hajimiFiles -Optional
+}
 if (-not (Test-Path -LiteralPath (Join-Path $liveRoot 'data\balance-log.csv'))) {
   'timestamp,balance,currency,source,window' | Set-Content -LiteralPath (Join-Path $liveRoot 'data\balance-log.csv') -Encoding utf8
 }
@@ -136,7 +165,7 @@ New-Item -ItemType Directory -Force -Path $marketplace | Out-Null
 $marketplaceMetadata = Join-Path $marketplaceRoot '.agents\plugins'
 New-Item -ItemType Directory -Force -Path $marketplaceMetadata | Out-Null
 Copy-Item -LiteralPath $marketplaceSource -Destination (Join-Path $marketplaceMetadata 'marketplace.json') -Force
-Get-ChildItem -LiteralPath $pluginSource -Force | Copy-Item -Destination $marketplace -Recurse -Force
+Copy-PetPackageFiles $pluginSource $marketplace $pluginFiles
 # 桌宠常驻服务的启动链必须跟着插件走（Codex 只会加载插件目录里的东西）
 Copy-Item -LiteralPath (Join-Path $petSource 'pet-host.ps1') -Destination $marketplace -Force
 Copy-Item -LiteralPath (Join-Path $petSource 'pet-recovery.ps1') -Destination $marketplace -Force
@@ -173,7 +202,8 @@ if ($WithCache) {
   Write-Host '=== 5) 刷新 Codex 插件缓存 ==='
   $cacheDir = Get-ChildItem -LiteralPath $cacheRoot -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($cacheDir) {
-    Get-ChildItem -LiteralPath $marketplace -Force | Copy-Item -Destination $cacheDir.FullName -Recurse -Force
+    $cacheFiles = $pluginFiles + @('pet-host.ps1', 'pet-recovery.ps1', 'winless-launch.ps1', 'scripts\launch_balance_pet.cmd')
+    Copy-PetPackageFiles $marketplace $cacheDir.FullName $cacheFiles
     Write-Host ('    已更新：' + $cacheDir.FullName)
   } else {
     Write-Host ('    没找到已安装的缓存：先在 Codex 里装一次插件，再用 -WithCache：' + $cacheRoot)

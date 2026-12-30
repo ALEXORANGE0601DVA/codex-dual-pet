@@ -1,14 +1,19 @@
-# Codex Dual Pet · 大肥鱼与白龙
+# Codex Dual Pet · 大肥鱼、白龙与哈基米
 
-在 Windows 桌面上查看 Codex 任务状态、剩余额度或 API 余额。默认角色是大肥鱼，支持 13 款形象和 8 种动作。导入本机白龙动画后，可以在同一个面板里切换角色，保留账户、用量和位置设置。
+在 Windows 桌面上查看 Codex 任务状态、剩余额度或 API 余额。默认角色是大肥鱼，支持 13 款形象和 8 种动作。仓库还附带哈基米的 7 款形象和 8 个动作。导入白龙素材后，可以在同一面板切换三个角色。切换角色会保留账户、用量和位置设置。
 
 本项目基于 [yzcjdxmx/codex-balance-pet](https://github.com/yzcjdxmx/codex-balance-pet) 独立维护，保留上游的 [MIT 许可和署名](LICENSE)。白龙动画、台词和自定义立绘由用户在本机提供。
 
-[安装步骤](#快速开始) · [导入白龙](#可选的白龙角色) · [隐私与本地数据](#隐私与本地数据)
+[安装步骤](#快速开始) · [哈基米](#可选的哈基米角色) · [导入白龙](#可选的白龙角色) · [隐私与本地数据](#隐私与本地数据)
 
 <p>
   <img src="docs/preview/fish-panel.png" width="300" alt="按缩略图选择大肥鱼形象">
   <img src="docs/preview/fish-actions.png" width="300" alt="大肥鱼动作点播面板">
+</p>
+
+<p>
+  <img src="docs/preview/hajimi-panel.png" width="300" alt="哈基米的七款形象">
+  <img src="docs/preview/hajimi-actions.png" width="300" alt="哈基米的八个动作">
 </p>
 
 以下示例使用模拟数据。
@@ -56,7 +61,7 @@
 - **意外退出后恢复一次**：桌面端和插件服务仍运行时，桌宠意外退出会自动重启一次。右键退出或通过插件关闭后，桌宠会保持关闭，直到手动启动或重新打开桌面端
 - **不抢焦点**：默认开启，点击和拖动时保留当前窗口的输入焦点；右键「不抢焦点」可关闭，选择会被记住
 - **点击互动**。单击角色时说一句台词并刷新。已有账户数据时，常规后台刷新以蓝色圆点提示，保留当前台词、低额度或失败标记。
-- **桌宠角色**。导入本机白龙动画后，右键「桌宠角色」可选大肥鱼或白龙。两者共用同一套额度、用量、任务状态和位置，重启后会记住选择。
+- **桌宠角色**。右键「桌宠角色」选择本机已安装的角色。各角色共用同一套额度、用量、任务状态和位置，分别记住上次选用的形象。
 - **大肥鱼形象**。右键「大肥鱼形象」，按缩略图和名称直接选择 13 款形象中的任意一款。当前形象旁有勾选标记。任务中或余额偏低时会先预览 3 秒，再恢复状态提示。
 - **大肥鱼动作**。右键「大肥鱼动作」点播约 3.6 秒。吐泡泡、送你小心心、星光闪闪和困意来袭会保留所选形象。开心点赞、歪头思考、趴下小睡和奋笔疾书会临时切换到专用立绘或写字动画。点播不会触发查询，也不会改变真实任务状态。
 - **为每个形象指定单击动作**。先选好形象，再打开「大肥鱼动作 → 单击动作」，选择一项动作、随机动作或原版问候。例如给「02 抱紧小鲸」配上「送你小心心」，给「11 埋头写字」配上「奋笔疾书」。单击角色时仍会刷新一次余额，单击额度牌仍显示详情。切换角色和重启后都会保留选择。
@@ -108,6 +113,14 @@ pwsh -NoProfile -File .\pet\balance-pet.ps1 -DisableWatchdog
 - 桌宠在本机读取任务和用量事件。运行目录中的 `pet-state.json` 和 `data` 保存偏好、提醒和余额记录。`%TEMP%\balance-pet-status.json` 及运行日志可能包含账户和设备信息，请勿随反馈或发布包上传。
 - 手动启动时加 `-NoBalanceLog` 可在本次运行停止读取和追加金额 CSV，同时隐藏基于历史的小时估算。已有文件保留。此参数不会关闭额度或余额查询。
 
+## 可选的哈基米角色
+
+右键桌宠，打开「桌宠面板 → 哈基米」。在「形象」中可以选择原版哈基米、糖猫玩偶、星猫娘、炫彩、公公、丞相或陛下。工作时更换形象会先预览 3 秒，再恢复任务状态。
+
+「动作」页可以点播开心、抱大肥鱼、趴着睡、敲电脑、拎起来、伸爪爪、倒挂和吓一跳。原版与糖猫玩偶各有一套动作图。其余五款为单张立绘，工作时保留造型并显示「工作中」，点播时临时使用原版姿势，约 3.6 秒后恢复。点播不会触发额度查询。
+
+[哈基米素材包](pet/assets/hajimi/) 随仓库提供，内含 24 张透明 PNG、来源说明与许可文件。安装脚本仅复制已知文件，未放置素材时自动隐藏角色。运行时按需加载图片，切换到其他角色时释放哈基米的桌面图像缓存。
+
 ## 可选的白龙角色
 
 已经导入过动画的电脑直接右键选择「桌宠角色 → 白龙」。白龙模式下，右键「白龙动作」可点播 15 个互动、6 个待机和 5 个工作动作。单击角色会互动并刷新额度，点额度牌看详情。拖动、落地和查额度另有 3 段动画。
@@ -144,6 +157,7 @@ codex-dual-pet\
 │   ├── fish.ps1                  大肥鱼形象菜单、动作播放和单击偏好
 │   ├── fish-effects.ps1          大肥鱼的气泡、爱心、星光和月牙动画
 │   ├── bailong.ps1               本地白龙动画播放和动作调度
+│   ├── hajimi.ps1                哈基米形象、动作与状态切换
 │   ├── account-client.ps1        调 Node 查询模块 + 把结果转成显示文本
 │   ├── usage-reader.ps1          读 Codex 会话日志，算 token 用量与速度
 │   ├── rollout-files.ps1         任务和用量共用的会话文件列表
@@ -296,11 +310,12 @@ pwsh -NoProfile -File tests\bailong-player.test.ps1
 ## ⚖️ 素材来源与版权
 
 - **代码**：MIT，见 [LICENSE](LICENSE)
-- **立绘**：`pet\assets\` 里的表情素材是从网上流传的 DeepSeek 表情包（知乎帖《想求一些 DeepSeek 表情包？》里的图片）抠底加工而来，**非官方素材**，版权属于原作者。这里只作为示例形象随仓库提供；**若权利人提出异议，会立刻删除并换成占位图**。你也可以完全替换成自己的图（见上面「换形象」）。
+- **大肥鱼立绘**来自网上流传的 DeepSeek 表情包（知乎帖《想求一些 DeepSeek 表情包？》里的图片），经抠底加工，**非官方素材**，版权属于原作者。这里只作为示例形象随仓库提供；**若权利人提出异议，会立刻删除并换成占位图**。你也可以完全替换成自己的图（见上面「换形象」）。
 - **写字动画**：四帧图集参考同一角色形象生成，属于本项目的非官方示例素材。
 - **眨眼帧**：`pet-blink.png` 沿用原默认立绘的闭眼表情；配套的 `pet-normal.png` 用 ImageGen 内置工具生成后缩放为 320×400，提示词为「只将默认立绘的闭眼改成蓝色睁眼，保持人物、姿势、服饰、构图与透明背景一致」。这两帧只用于默认形象。
 - 本项目是个人作品，与 OpenAI、DeepSeek 均无关联，未获得其背书；「Codex」「ChatGPT」「DeepSeek」等名称与标识归各自权利人所有。
 - 白龙原包的 `ASSETS.md` 未额外授予美术素材再分发许可。仓库仅包含导入工具和播放逻辑。
+- 哈基米的素材来自 [HachiPet](https://github.com/Hajimi0721owo/HachiPet) 和 [Antigravity Gemini Pet](https://github.com/TEEMO-94/Antigravity-Gemini-Pet)。HachiPet 原版和糖猫玩偶美术按 CC BY-NC-SA 4.0 使用。完整署名、文件映射及不同素材的许可见[哈基米素材说明](pet/assets/hajimi/README.md)。
 
 ## 📄 License
 
@@ -310,6 +325,6 @@ pwsh -NoProfile -File tests\bailong-player.test.ps1
 
 ## English
 
-**Codex Dual Pet** is a Windows desktop companion based on [Codex Balance Pet](https://github.com/yzcjdxmx/codex-balance-pet). It displays Codex task activity, usage and remaining quota or API balance. It includes a fish character with 13 appearances. Bailong requires a separate local art pack.
+**Codex Dual Pet** is a Windows desktop companion based on [Codex Balance Pet](https://github.com/yzcjdxmx/codex-balance-pet). It displays Codex task activity, usage and remaining quota or API balance. It includes a fish character with 13 appearances. Hajimi comes with 7 appearances and 8 actions. Bailong requires a local art pack. See the [artwork credits and licenses](pet/assets/hajimi/README.md) for Hajimi.
 
 Download and extract this repository, then run `pwsh -NoProfile -File .\tools\install.ps1` from its root. Enable the local balance plugin in Codex. To run without the desktop client, use `pwsh -NoProfile -File .\pet\balance-pet.ps1 -DisableWatchdog`. PowerShell 7, a Node runtime with `node:sqlite` and a configured Codex account are required.

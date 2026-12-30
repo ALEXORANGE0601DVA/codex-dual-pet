@@ -475,6 +475,7 @@ Add-Type -TypeDefinition $artCode -Language CSharp -ReferencedAssemblies @(
 . (Join-Path $PSScriptRoot 'bailong.ps1')
 . (Join-Path $PSScriptRoot 'fish.ps1')
 . (Join-Path $PSScriptRoot 'fish-effects.ps1')
+. (Join-Path $PSScriptRoot 'hajimi.ps1')
 
 function Import-Bitmap {
   # 读进内存副本，避免运行时锁住 assets 里的文件（否则换立绘会被占用挡住）
@@ -928,7 +929,11 @@ function New-PetFrame {
   if (-not $OverlayOnly) {
     $g.TranslateTransform($layout.BodyX, $layout.BodyY)
     $g.ScaleTransform($layout.Body, $layout.Body)
-    Draw-FishSprite -G $g -Expression $Expression -AnimationFrame $AnimationFrame -Bob $Bob
+    if ($script:State.Character -eq 'hajimi') {
+      Draw-HajimiSprite -G $g -Expression $Expression -Bob $Bob
+    } else {
+      Draw-FishSprite -G $g -Expression $Expression -AnimationFrame $AnimationFrame -Bob $Bob
+    }
   }
   if (-not $OverlayOnly -and $script:State.FishAction.Effect) {
     $g.ResetTransform()
@@ -936,11 +941,11 @@ function New-PetFrame {
     $g.ScaleTransform($layout.Body, $layout.Body)
     Draw-FishAccent -G $g -Effect $script:State.FishAction.Effect -Frame $AnimationFrame -Bounds $script:State.FishAction.Bounds
   }
-  if ($Expression -eq 'waiting' -or ($script:State.FishAction -and $script:State.TaskWaiting)) {
+  if ($Expression -eq 'waiting' -or (($script:State.FishAction -or $script:State.HajimiAction -or $script:State.Character -eq 'hajimi') -and $script:State.TaskWaiting)) {
     $g.ResetTransform()
     $g.TranslateTransform($layout.BodyX, $layout.BodyY)
     $g.ScaleTransform($layout.Body, $layout.Body)
-    Draw-ExpressionEffect -G $g -Expression $Expression -Bob $Bob -Bailong:$OverlayOnly
+    Draw-ExpressionEffect -G $g -Expression $Expression -Bob $Bob -Bailong:($OverlayOnly -or $script:State.Character -eq 'hajimi')
   }
   $g.ResetTransform()
   $g.TranslateTransform([float](($layout.Width - $script:CanvasW) / 2), 0)
@@ -1107,6 +1112,8 @@ $script:State = @{
   FishAction      = $null
   FishClickActions = @{}
   BailongLook     = 'dynamic'
+  HajimiLook      = 'anime'
+  HajimiAction    = $null
   SmartLooks      = $false
   BodyPercent     = 100
   BadgePercent    = 100
@@ -1202,6 +1209,7 @@ function Get-RenderedBubble {
 }
 
 function Get-RenderedExpression {
+  if ($script:State.Character -eq 'hajimi') { return Get-HajimiExpression }
   if ($script:State.FishAction) { return $script:State.FishAction.Expression }
   if ($script:State.TaskWaiting) { return 'waiting' }
   if ($script:State.TaskBusy -and $script:WorkingAtlas) { return 'working' }
@@ -1212,6 +1220,7 @@ function Get-RenderedExpression {
 }
 
 function Get-WorkingFrame {
+  if ($script:State.Character -eq 'hajimi') { return 0 }
   if ($script:State.FishAction) { return $script:State.FishAction.Frame }
   if (-not $script:State.TaskBusy -or $script:State.TaskWaiting) { return 0 }
   $elapsed = [Math]::Max(0, ([datetime]::UtcNow - $script:State.WorkStartedAt).TotalMilliseconds)
@@ -1261,7 +1270,10 @@ function Write-PetStatus {
       handle      = [int64]0
       location    = "$script:BaseX,$script:BaseY"
       expression  = Get-RenderedExpression
-      character   = if ($script:Dragon) { 'bailong' } else { 'fish' }
+      character   = if ($script:State.Character) { $script:State.Character } else { 'fish' }
+      hajimi_available = [bool]$script:HajimiLooks.Count
+      hajimi_look = $script:State.HajimiLook
+      hajimi_action = $script:State.HajimiAction.Id
       bailong_available = [bool]$script:BailongClips
       bailong_look = $script:State.BailongLook
       fish_action = $script:State.FishAction.Id
@@ -1362,6 +1374,7 @@ function Sync-Frame {
   $state = $script:State
   if ($state.FullscreenHidden) { return }
   if ($state.FishAction) { Update-FishAction }
+  if ($state.HajimiAction -and [Environment]::TickCount64 -ge $state.HajimiAction.Until) { Stop-HajimiAction }
   $bubble = Get-RenderedBubble
   if ($script:Dragon) {
     try {
@@ -1383,7 +1396,7 @@ function Sync-Frame {
   $expression = Get-RenderedExpression
   $animationFrame = Get-WorkingFrame
   $statsText = if ($state.ShowStats) { $state.StatsText } else { '' }
-  $context = "$expression|$($state.FishAction.Id)|$($state.TaskWaiting)|$($script:LookIndex)|$($state.BalanceText)|$($state.StatusColor)|$($state.IsRefreshing)|$statsText|$($state.ShowStats)|$bubble"
+  $context = "$($state.Character)|$($state.HajimiLook)|$($state.HajimiAction.Id)|$expression|$($state.FishAction.Id)|$($state.TaskWaiting)|$($script:LookIndex)|$($state.BalanceText)|$($state.StatusColor)|$($state.IsRefreshing)|$statsText|$($state.ShowStats)|$bubble"
   $signature = "$animationFrame|$context"
   if (-not $Force -and $signature -ceq $state.LastSignature) { return }
 
@@ -1722,7 +1735,8 @@ function Save-PetPosition {
       x         = $script:BaseX
       y         = $script:BaseY
       look      = if ($script:LookFiles.Count -gt 0) { $script:LookFiles[$script:LookIndex] } else { $null }
-      character = if ($script:State.Character -eq 'bailong') { 'bailong' } else { 'fish' }
+      character = if ($script:State.Character -cin 'bailong','hajimi') { $script:State.Character } else { 'fish' }
+      hajimiLook = if ($script:State.HajimiLook) { $script:State.HajimiLook } else { 'anime' }
       fishClickActions = $script:State.FishClickActions
       bailongLook = if ($script:State.BailongLook) { $script:State.BailongLook } else { 'dynamic' }
       stats     = [bool]$script:State.ShowStats
@@ -1748,9 +1762,10 @@ function Get-SavedState {
       if ($null -ne $saved.x -and $null -ne $saved.y) {
         $showSavedStats = if ($null -ne $saved.stats) { [bool]$saved.stats } else { $true }
         $savedNoActivate = if ($saved.noActivate -is [bool]) { $saved.noActivate } else { $true }
-        $character = if ($saved.character -is [string] -and $saved.character -ceq 'bailong') { 'bailong' } else { 'fish' }
+        $character = if ($saved.character -is [string] -and $saved.character -cin 'bailong','hajimi') { $saved.character } else { 'fish' }
         $dragonLook = if ($saved.bailongLook -is [string] -and $saved.bailongLook -cin 'happy','daze','puff','star') { $saved.bailongLook } else { 'dynamic' }
         return @{ X = [int]$saved.x; Y = [int]$saved.y; Look = $saved.look; Character = $character
+          HajimiLook = if ($saved.hajimiLook -is [string] -and $script:HajimiNames -and $script:HajimiNames.Contains($saved.hajimiLook)) { $saved.hajimiLook } else { 'anime' }
           BailongLook = $dragonLook; Stats = $showSavedStats; NoActivate = $savedNoActivate
           FishClickActions = $saved.fishClickActions
           SmartLooks = ($saved.smartLooks -is [bool] -and $saved.smartLooks)
@@ -1830,7 +1845,13 @@ function Move-PetToCorner {
 
 $script:BailongClips = Get-BailongLibrary
 $script:BailongLooks = Get-BailongLooks
+$script:HajimiLooks = Get-HajimiLooks
 $saved = Get-SavedState
+if ($script:HajimiLooks.Count) {
+  $script:State.HajimiLook = if ($saved.HajimiLook -and $script:HajimiLooks.Contains($saved.HajimiLook)) {
+    $saved.HajimiLook
+  } else { @($script:HajimiLooks.Keys)[0] }
+}
 if ($saved) {
   foreach ($key in 'BodyPercent','BadgePercent','SmartLooks','NotifyRecovery','AutoHideFullscreen') {
     $script:State[$key] = $saved[$key]
@@ -1844,6 +1865,11 @@ if ($saved) {
     $script:Dragon = New-BailongPlayer
     Set-BailongLook -Id $script:State.BailongLook
     $script:State.Character = 'bailong'
+  } elseif ($saved.Character -eq 'hajimi' -and $script:HajimiLooks.Count) {
+    try {
+      $null = Get-HajimiSprite $script:State.HajimiLook 'sit'
+      $script:State.Character = 'hajimi'
+    } catch { Write-PetRuntimeLog -Event 'hajimi-look-error' }
   }
   if ($saved.Look) { $null = Set-Look -File $saved.Look }
   $script:State.ShowStats = [bool]$saved.Stats
@@ -1888,6 +1914,7 @@ function Complete-PetDrag {
   $script:State.LastInteraction = Get-Date
   if ($drag.Moved) {
     if ($script:Dragon) { Start-BailongAction 'landing' }
+    if ($script:State.Character -eq 'hajimi') { Sync-Frame }
     Move-PetToCorner -OnlyIfOffscreen
     Save-PetPosition
     Write-PetStatus
@@ -1899,6 +1926,9 @@ function Complete-PetDrag {
       if ($script:Dragon) {
         $action = '01','04','05','08','09','17','20','24','25' | Where-Object { $_ -ne $script:Dragon.Id } | Get-Random
         Start-BailongAction $action -Talk
+      } elseif ($script:State.Character -eq 'hajimi') {
+        $action = 'happy','hug','reach','panic' | Where-Object { $_ -ne $script:State.HajimiAction.Id } | Get-Random
+        Start-HajimiAction $action
       } else {
         $action = Get-FishClickAction
         if ($action -eq 'default') {
@@ -1989,11 +2019,17 @@ function Update-PetFullscreen {
 # 右键菜单
 function Update-CharacterMenu {
   $dragonActive = [bool]$script:Dragon
-  $itemFish.Checked = -not $dragonActive
+  $hajimiActive = $script:State.Character -eq 'hajimi'
+  $fishActive = -not ($hajimiActive -or $dragonActive)
+  $itemFish.Checked = $fishActive
+  $itemHajimi.Checked = $hajimiActive
+  $itemHajimiLook.Available = $hajimiActive
+  $itemHajimiActions.Available = $hajimiActive
+  foreach ($option in $itemHajimiLook.DropDownItems) { $option.Checked = $option.Tag -eq $script:State.HajimiLook }
   $itemDragon.Checked = $dragonActive
   $itemDragon.Enabled = [bool]$script:BailongClips
-  $itemLook.Available = -not $dragonActive
-  $itemFishActions.Available = -not $dragonActive
+  $itemLook.Available = $fishActive
+  $itemFishActions.Available = $fishActive
   $itemBailongLook.Available = $dragonActive -and $script:BailongLooks.Count -gt 0
   foreach ($item in $itemBailongLook.DropDownItems) {
     if ($item.Tag) { $item.Checked = $item.Tag -eq $script:State.BailongLook }
@@ -2004,10 +2040,20 @@ function Update-CharacterMenu {
 }
 
 function Set-PetCharacter {
-  param([ValidateSet('fish','bailong')][string]$Character)
+  param([ValidateSet('fish','bailong','hajimi')][string]$Character)
   if ($script:State.Character -eq $Character) { return }
   if ($Character -eq 'bailong' -and -not $script:BailongClips) { return }
+  if ($Character -eq 'hajimi') {
+    if (-not $script:HajimiLooks.Count) { return }
+    try { $null = Get-HajimiSprite $script:State.HajimiLook 'sit' }
+    catch {
+      if (-not (Test-PetBubbleProtected)) { Show-Bubble -Text '哈基米立绘暂不可用，请检查素材' -Seconds 4 }
+      Sync-Frame
+      return
+    }
+  }
   Stop-FishAction
+  if ($script:State.Character -eq 'hajimi') { Close-HajimiPlayer }
   Close-BailongPlayer
   Clear-WorkingFrameCache
   $script:State.Character = $Character
@@ -2018,6 +2064,8 @@ function Set-PetCharacter {
     $script:Dragon = New-BailongPlayer
     Set-BailongLook -Id $script:State.BailongLook
     Start-BailongAction '01'
+  } elseif ($Character -eq 'hajimi' -and $script:State.TaskBusy) {
+    $script:State.HajimiAction = @{ Id='preview'; Until=[Environment]::TickCount64+3000 }
   }
   # Keep account and usage details intact when swapping the artwork.
   if (-not (Test-PetBubbleProtected)) {
@@ -2040,7 +2088,11 @@ $itemFish = $itemCharacter.DropDownItems.Add('大肥鱼')
 $itemDragon = $itemCharacter.DropDownItems.Add('白龙')
 $itemFish.Add_Click({ Set-PetCharacter 'fish' })
 $itemDragon.Add_Click({ Set-PetCharacter 'bailong' })
-$itemCharacter.Available = [bool]$script:BailongClips
+$itemHajimi = $itemCharacter.DropDownItems.Add('哈基米')
+$itemHajimi.Add_Click({ Set-PetCharacter 'hajimi' })
+$itemHajimi.Available = $script:HajimiLooks.Count -gt 0
+$itemDragon.Available = [bool]$script:BailongClips
+$itemCharacter.Available = [bool]$script:BailongClips -or $itemHajimi.Available
 $itemLook = $menu.Items.Add('大肥鱼形象')
 $itemFishActions = $menu.Items.Add('大肥鱼动作')
 Initialize-FishMenus -Looks $itemLook -Actions $itemFishActions
@@ -2094,6 +2146,9 @@ if ($script:BailongClips) {
     })
   }
 }
+$itemHajimiLook = $menu.Items.Add('哈基米形象')
+$itemHajimiActions = $menu.Items.Add('哈基米动作')
+Initialize-HajimiMenus $itemHajimiLook $itemHajimiActions
 $itemStats = $menu.Items.Add('显示用量信息')
 $itemStats.CheckOnClick = $true
 $itemStats.Checked = [bool]$script:State.ShowStats
@@ -2151,6 +2206,7 @@ $itemAccount.Add_Click({ Show-AccountDetails })
 $itemTalk.Add_Click({
   $script:State.LastInteraction = Get-Date
   if ($script:Dragon) { Start-BailongAction '01' -Talk }
+  elseif ($script:State.Character -eq 'hajimi') { Start-HajimiAction 'happy' }
   elseif (-not (Test-PetBubbleProtected)) { Stop-FishAction; Show-Bubble -Text (Get-TalkLine) -Seconds 4 -Expression 'happy' }
   Sync-Frame
 })
@@ -2350,6 +2406,7 @@ $form.Add_FormClosed({
   Save-PetPosition
   Clear-WorkingFrameCache
   Close-BailongPlayer
+  Close-HajimiPlayer
   foreach ($item in $itemLook.DropDownItems) { if ($item.Image) { $item.Image.Dispose() } }
   foreach ($sprite in $script:Sprites.Values) { $sprite.Dispose() }
   if ($script:WorkingAtlas) { $script:WorkingAtlas.Dispose() }

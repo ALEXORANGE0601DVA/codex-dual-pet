@@ -71,10 +71,50 @@ for ($installTestPass = 1; $installTestPass -le 2; $installTestPass++) {
     Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet $fishFile)) "Missing $fishFile"
   }
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'bailong.ps1')) 'Bailong skin support was not installed.'
+  Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'hajimi.ps1')) 'Hajimi support was not installed.'
+  if (Test-Path -LiteralPath (Join-Path $installTestRepo 'pet\assets\hajimi') -PathType Container) {
+    foreach ($relative in $hajimiFiles) {
+      $sourceArt = Join-Path $installTestRepo "pet\assets\hajimi\$relative"
+      if (-not [IO.File]::Exists($sourceArt)) { continue }
+      $installedArt = Join-Path $installTestPet "assets\hajimi\$relative"
+      Assert-InstallTest ((Get-FileHash -LiteralPath $installedArt).Hash -eq (Get-FileHash -LiteralPath $sourceArt).Hash) "Missing or outdated Hajimi file $relative"
+    }
+  }
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'sprite-frames.ps1')) 'Sprite frame helper was not installed.'
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet '启动余额桌宠.vbs')) 'The VBS launcher was not installed.'
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'assets\pet-blink.png')) 'The closed-eye image was not installed.'
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'assets\pet-working-atlas-v1.png')) 'Working animation atlas was not installed.'
+}
+
+# Complete the partial source with an empty Hajimi library, then add a small
+# fixture. A missing optional library must not prevent installation or erase a
+# previous copy. Unrelated files must stay out of both destinations.
+$fixturePet = Join-Path $incompleteRepo 'pet'
+$fixturePlugin = Join-Path $incompleteRepo 'plugin\plugins\balance'
+$installedPet = Join-Path $partialHome 'pets\balance-pet'
+$fixtureCache = Join-Path $partialHome 'plugins\cache\local\balance\test'
+[void][IO.Directory]::CreateDirectory($fixtureCache)
+Copy-PetPackageFiles (Join-Path $installTestRepo 'pet') $fixturePet ($petFiles + 'assets\pet-base.png')
+Copy-PetPackageFiles (Join-Path $installTestRepo 'plugin\plugins\balance') $fixturePlugin $pluginFiles
+[IO.File]::WriteAllText((Join-Path $fixturePlugin 'private.txt'), 'not for installation')
+& $partialInstaller -CodexHome $partialHome -NoRestart -WithCache | Out-Null
+Assert-InstallTest ([IO.File]::Exists((Join-Path $installedPet 'hajimi.ps1'))) 'An install without Hajimi images lost the module.'
+Assert-InstallTest (-not [IO.Directory]::Exists((Join-Path $installedPet 'assets\hajimi'))) 'Unexpected optional assets.'
+Assert-InstallTest ([IO.File]::Exists((Join-Path $fixtureCache '.mcp.json')) -and -not [IO.File]::Exists((Join-Path $fixtureCache 'private.txt'))) 'Plugin cache copy included unrelated data or lost metadata.'
+$optionalFiles = 'assets\hajimi\anime\sit.png', 'assets\hajimi\tang\noodle_work.png', 'assets\hajimi\emperor\sit.png',
+  'assets\hajimi\README.md', 'assets\hajimi\licenses\gemini\LICENSE', 'assets\hajimi\licenses\hachi\LICENSES\CC-BY-NC-SA-4.0.txt'
+$privateFiles = 'assets\private.txt','assets\hajimi\anime\personal.png','assets\hajimi\licenses\private.txt','assets\hajimi\state.json'
+foreach ($relative in $optionalFiles + $privateFiles) {
+  $inputFile = Join-Path $fixturePet $relative
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($inputFile))
+  [IO.File]::WriteAllText($inputFile, "fixture $relative")
+}
+& $partialInstaller -CodexHome $partialHome -NoRestart | Out-Null
+foreach ($relative in $optionalFiles) {
+  Assert-InstallTest ([IO.File]::ReadAllText((Join-Path $installedPet $relative)) -ceq "fixture $relative") "Missing packaged file $relative"
+}
+foreach ($relative in $privateFiles) {
+  Assert-InstallTest (-not [IO.File]::Exists((Join-Path $installedPet $relative))) "Unrelated file copied $relative"
 }
 
 # Only a real -File invocation of the selected copy is eligible. Never pass
@@ -137,4 +177,4 @@ Assert-InstallTest ($installTestChildEnvironment[1] -ceq $installTestAccount) 'A
 Assert-InstallTest ($env:CODEX_HOME -ceq $installTestOriginalHome) 'Installation changed the caller CODEX_HOME.'
 Assert-InstallTest ($env:BALANCE_ACCOUNT_SCRIPT -ceq $installTestOriginalAccount) 'Installation changed the caller BALANCE_ACCOUNT_SCRIPT.'
 
-Write-Host 'PASS: dot-file preflight, exact launcher matching, private status, repeat installation preserves user data, deploys the VBS launcher and interaction/blink assets, and passes the chosen environment through a real hidden fixture launch.'
+Write-Host 'PASS: optional Hajimi assets and notices, dot-file preflight, exact launcher matching, private status, repeat installation preserves user data, deploys the VBS launcher and interaction/blink assets, and passes the chosen environment through a real hidden fixture launch.'

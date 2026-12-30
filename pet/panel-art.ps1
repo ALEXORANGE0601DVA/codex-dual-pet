@@ -56,7 +56,7 @@ function New-PanelFishPose {
 # The panel owns only the returned thumbnail. Release all full-size art now.
 function New-PanelArt {
   param(
-    [ValidateSet('fish','dragon','clip','action')][string]$Kind,
+    [ValidateSet('fish','dragon','clip','action','hajimi','hajimi-action')][string]$Kind,
     [string]$Id,
     [ValidateRange(16,512)][int]$Size = 144
   )
@@ -65,6 +65,8 @@ function New-PanelArt {
     'dragon' { [Drawing.Bitmap]::FromFile($script:BailongLooks[$Id].Path) }
     'clip'   { Read-PanelClip $script:BailongClips[$Id] }
     'action' { New-PanelFishPose $script:FishActions[$Id] }
+    'hajimi' { [Drawing.Bitmap]::FromFile((Get-HajimiArtPath -Look $Id -Pose 'sit')) }
+    'hajimi-action' { [Drawing.Bitmap]::FromFile((Get-HajimiArtPath -Look $script:State.HajimiLook -Pose $Id)) }
   }
   $image = $null
   try {
@@ -73,8 +75,10 @@ function New-PanelArt {
     $scale = ($Size - 2) / [double][Math]::Max($bounds[2],$bounds[3])
     $w = [Math]::Max(1,[int]($bounds[2]*$scale))
     $h = [Math]::Max(1,[int]($bounds[3]*$scale))
-    $rect = [Drawing.Rectangle]::new((($Size-$w)/2),(($Size-$h)/2),$w,$h)
-    $image = [Drawing.Bitmap]::new($Size,$Size,[Drawing.Imaging.PixelFormat]::Format32bppPArgb)
+    # Preserve the narrow aspect ratio of upright poses so they can use the card's full height.
+    $width = if ($Kind -eq 'hajimi-action') { $w+2 } else { $Size }
+    $rect = [Drawing.Rectangle]::new((($width-$w)/2),(($Size-$h)/2),$w,$h)
+    $image = [Drawing.Bitmap]::new($width,$Size,[Drawing.Imaging.PixelFormat]::Format32bppPArgb)
     $g = [Drawing.Graphics]::FromImage($image)
     try {
       $g.InterpolationMode = 'HighQualityBicubic'
