@@ -41,7 +41,9 @@ function Get-PanelThumbnail {
   $key = "$Kind|$Id"
   if ($Kind -eq 'action') { $key += "|$script:LookIndex" }
   if ($Kind -eq 'hajimi-action') {
-    $key += $(if ($script:State.HajimiLook -eq 'tang') { '|tang' } else { '|anime' })
+    $key += '|' + (Get-HajimiActionSet $script:State.HajimiLook)
+  } elseif ($Kind -eq 'hajimi' -and $script:JimiPoses[$Id]) {
+    $key += '|' + (Get-HajimiIdle $Id)
   }
   if (-not $cache.ContainsKey($key)) {
     try { $cache[$key] = New-PanelArt -Kind $Kind -Id $Id }
@@ -128,6 +130,23 @@ function Add-PanelActions {
   $p=$script:PetPanel
   $v=$p.View
   if ($v.Character -eq 'hajimi') {
+    $look=$script:State.HajimiLook
+    if ($script:JimiPoses[$look]) {
+      $groups=$itemHajimiActions.DropDownItems
+      $p.Group=[Math]::Min($groups.Count-1,$p.Group)
+      $width=429.0/$groups.Count
+      for ($i=0;$i -lt $groups.Count;$i++) {
+        $v.Add('group',"group-$i",$groups[$i].Text,(18+[int]($width*$i)),184,([int]$width-5),31,($p.Group -eq $i),$null)
+      }
+      $entries=$groups[$p.Group].DropDownItems
+      Add-PanelGrid $entries 'hajimi-action' 4 3 223 522
+      $v.Add('choice','play-once','点播一次',18,533,99,34,(-not $p.PinIdle),$null)
+      $v.Add('choice','pin-idle','设为待机',124,533,99,34,[bool]$p.PinIdle,$null)
+      $idle=Get-HajimiIdle $look
+      $note=if ($p.PinIdle) { '点一张图作为待机姿势' } else { '待机 · '+$script:JimiPoses[$look][$idle] }
+      $v.Add('note','',$note,226,533,216,34,$false,$null)
+      return
+    }
     $entries=@($itemHajimiActions.DropDownItems | Where-Object Tag)
     Add-PanelGrid $entries 'hajimi-action' 4 2 191 524
     $note = if ($script:State.HajimiLook -in 'anime','tang') { '点击动作即可播放，结束后恢复原状态' }
@@ -185,14 +204,21 @@ function Update-PetPanel {
   try {
     $s=$script:State
     $v=$p.View
+    $oldCharacter=$v.Character
     $v.Character=if ($script:Dragon) {'dragon'} elseif ($s.Character -eq 'hajimi') {'hajimi'} else {'fish'}
+    if ($oldCharacter -ne $v.Character -or $p.HajimiLook -ne $s.HajimiLook) {
+      $p.PinIdle=$false
+      $p.Group=0
+      $p.HajimiLook=$s.HajimiLook
+    }
+    if ($p.Tab -ne 'actions') { $p.PinIdle=$false }
     if ($v.Character -ne 'fish' -and $p.Tab -eq 'bindings') { $p.Tab='looks' }
     $status=if($s.TaskWaiting){'等你回复'}elseif($s.TaskBusy){'工作中'}else{'待机中'}
     if($v.Status -ne $status) { $v.Status=$status; $v.Invalidate() }
     $p.Window.NoActivate=$s.NoActivate
     $key=@($v.Character,$s.HajimiLook,$s.BailongLook,$s.SmartLooks,$script:LookIndex,$script:FishClickMenu.Text,
       $s.BodyPercent,$s.BadgePercent,$s.NoActivate,$s.ShowStats,$s.AutoHideFullscreen,$s.NotifyRecovery,
-      $p.Tab,$p.Group,$p.Page) -join '|'
+      $p.Tab,$p.Group,$p.Page,$p.PinIdle,$s.HajimiIdle.jimiq,$s.HajimiIdle.jimistd) -join '|'
     if($p.Key -ceq $key){ return }
     $v.ResetItems()
     $v.Hero=$null
@@ -224,8 +250,11 @@ function Update-PetPanel {
       'bindings' { Add-PanelBindings }
       'looks' {
         if ($v.Character -eq 'hajimi') {
-          Add-PanelGrid $p.Looks 'hajimi' 4 2 191 524
-          $v.Add('note','','切换角色时会保留选中的形象',18,534,424,32,$false,$null)
+          $cols=if ($p.Looks.Count -ge 8) { 5 } else { 4 }
+          Add-PanelGrid $p.Looks 'hajimi' $cols 2 191 524
+          $hint=if ($script:JimiPoses[$s.HajimiLook]) { '在「动作」中可以为这款形象设置待机姿势' }
+                else { '切换角色时会保留选中的形象' }
+          $v.Add('note','',$hint,18,534,424,32,$false,$null)
         } elseif ($v.Character -eq 'dragon') {
           Add-PanelGrid $p.Looks 'dragon' 3 2 191 500
           if ($script:BailongLooks.Count) {
@@ -256,6 +285,12 @@ function Invoke-PetPanelCommand {
     } elseif ($Command -eq 'prev') { $p.Page-- }
     elseif ($Command -eq 'next') { $p.Page++ }
     elseif ($Command -match '^group-([012])$') { $p.Group=[int]$Matches[1] }
+    elseif ($Command -eq 'pin-idle') { $p.PinIdle=$true }
+    elseif ($Command -eq 'play-once') { $p.PinIdle=$false }
+    elseif ($p.PinIdle -and $Command -like 'play-*' -and $p.Targets.ContainsKey($Command)) {
+      $p.PinIdle=$false
+      Set-HajimiIdle $p.Targets[$Command].Tag
+    }
     elseif ($Command -eq 'shuffle') {
       $other=$p.Looks | Where-Object { -not $_.Checked } | Get-Random
       if($other){ $other.PerformClick() }

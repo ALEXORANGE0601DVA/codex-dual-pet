@@ -205,7 +205,12 @@ public sealed class PetPanelView : Control {
         Dot(g,Color.FromArgb(155,Color.White),76,64,52);
         Star(g,19,41,7,Color.White); Star(g,120,24,6,Hex(0xffb955));
         Star(g,129,89,7,Color.White); Star(g,31,104,5,Accent);
-        if(Hero!=null) g.DrawImage(Hero,new Rectangle(18,5,114,114));
+        if(Hero!=null) {
+            // Narrow portraits and square thumbnails share the same header.
+            float scale=114f/Math.Max(Hero.Width,Hero.Height);
+            float w=Hero.Width*scale, h=Hero.Height*scale;
+            g.DrawImage(Hero,new RectangleF(75-w/2,62-h/2,w,h));
+        }
         Label(g,Headline,new RectangleF(148,20,150,38),23,Ink,true,true);
         Round(g,new RectangleF(304,25,84,28),14,Color.FromArgb(205,Color.White));
         Dot(g,Status=="等你回复"?Hex(0xec9e36):Status=="工作中"?Accent:Hex(0x28ad87),319,39,4);
@@ -252,7 +257,7 @@ public sealed class PetPanelView : Control {
                     int imageW=(int)Math.Round(item.Art.Width*scale), imageH=(int)Math.Round(item.Art.Height*scale);
                     g.DrawImage(item.Art,new Rectangle(cx-imageW/2,y+(h-24-imageH)/2,imageW,imageH));
                 } else Icon(g,"looks",Sub,cx,cy-10);
-                Label(g,text,new Rectangle(x+2,b.Bottom-28,w-4,24),w<95?12:14,label,on);
+                Label(g,text,new Rectangle(x+2,b.Bottom-28,w-4,24),w<95?(text.Length>5?11:12):14,label,on);
                 if(on) {
                     Dot(g,Accent,b.Right-13,y+13,9); Icon(g,"check",Color.White,b.Right-13,y+13);
                 }

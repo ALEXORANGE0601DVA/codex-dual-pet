@@ -65,7 +65,7 @@ function New-PanelArt {
     'dragon' { [Drawing.Bitmap]::FromFile($script:BailongLooks[$Id].Path) }
     'clip'   { Read-PanelClip $script:BailongClips[$Id] }
     'action' { New-PanelFishPose $script:FishActions[$Id] }
-    'hajimi' { [Drawing.Bitmap]::FromFile((Get-HajimiArtPath -Look $Id -Pose 'sit')) }
+    'hajimi' { [Drawing.Bitmap]::FromFile((Get-HajimiArtPath -Look $Id -Pose (Get-HajimiIdle $Id))) }
     'hajimi-action' { [Drawing.Bitmap]::FromFile((Get-HajimiArtPath -Look $script:State.HajimiLook -Pose $Id)) }
   }
   $image = $null
@@ -76,7 +76,7 @@ function New-PanelArt {
     $w = [Math]::Max(1,[int]($bounds[2]*$scale))
     $h = [Math]::Max(1,[int]($bounds[3]*$scale))
     # Preserve the narrow aspect ratio of upright poses so they can use the card's full height.
-    $width = if ($Kind -eq 'hajimi-action') { $w+2 } else { $Size }
+    $width = if ($Kind -in 'hajimi-action','hajimi') { $w+2 } else { $Size }
     $rect = [Drawing.Rectangle]::new((($width-$w)/2),(($Size-$h)/2),$w,$h)
     $image = [Drawing.Bitmap]::new($width,$Size,[Drawing.Imaging.PixelFormat]::Format32bppPArgb)
     $g = [Drawing.Graphics]::FromImage($image)

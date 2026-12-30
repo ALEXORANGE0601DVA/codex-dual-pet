@@ -153,6 +153,18 @@ if (Test-Path -LiteralPath $hajimiSource -PathType Container) {
       "$skin\$pose.png"
     }
   }
+  # Jiminai packs use the active, deduplicated images only. Never copy
+  # arbitrary user files or read paths from a third-party skin.json.
+  $hajimiFiles += 'licenses\jiminai\LICENSE', 'licenses\jiminai\LICENSE-skin', 'licenses\jiminai\THIRD-PARTY-NOTICES.md'
+  $jiminaiShared = @('sit','idle-two','stretch','yawn','pat','float','think','search','read','write',
+    'delegate','run','attention','done','react','failed','sleep','greet','greet-noon','greet-evening',
+    'greet-night','hum','tired','annoyed','bye','proud')
+  $hajimiFiles += foreach ($pose in $jiminaiShared + @('idle-three','peek-out','peek-out-right','peek-in','peek-in-right','drawing','swamped')) {
+    "jimiq\$pose.png"
+  }
+  $hajimiFiles += foreach ($pose in $jiminaiShared + @('peek','peek-right','peek-wide','peek-wide-right','front','standee')) {
+    "jimistd\$pose.png"
+  }
   Copy-PetPackageFiles $hajimiSource (Join-Path $liveRoot 'assets\hajimi') $hajimiFiles -Optional
 }
 if (-not (Test-Path -LiteralPath (Join-Path $liveRoot 'data\balance-log.csv'))) {

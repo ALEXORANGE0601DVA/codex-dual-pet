@@ -1113,6 +1113,7 @@ $script:State = @{
   FishClickActions = @{}
   BailongLook     = 'dynamic'
   HajimiLook      = 'anime'
+  HajimiIdle      = @{}
   HajimiAction    = $null
   SmartLooks      = $false
   BodyPercent     = 100
@@ -1274,6 +1275,7 @@ function Write-PetStatus {
       hajimi_available = [bool]$script:HajimiLooks.Count
       hajimi_look = $script:State.HajimiLook
       hajimi_action = $script:State.HajimiAction.Id
+      hajimi_idle = if ($script:State.HajimiIdle) { $script:State.HajimiIdle[$script:State.HajimiLook] }
       bailong_available = [bool]$script:BailongClips
       bailong_look = $script:State.BailongLook
       fish_action = $script:State.FishAction.Id
@@ -1737,6 +1739,7 @@ function Save-PetPosition {
       look      = if ($script:LookFiles.Count -gt 0) { $script:LookFiles[$script:LookIndex] } else { $null }
       character = if ($script:State.Character -cin 'bailong','hajimi') { $script:State.Character } else { 'fish' }
       hajimiLook = if ($script:State.HajimiLook) { $script:State.HajimiLook } else { 'anime' }
+      hajimiIdle = $script:State.HajimiIdle
       fishClickActions = $script:State.FishClickActions
       bailongLook = if ($script:State.BailongLook) { $script:State.BailongLook } else { 'dynamic' }
       stats     = [bool]$script:State.ShowStats
@@ -1763,9 +1766,17 @@ function Get-SavedState {
         $showSavedStats = if ($null -ne $saved.stats) { [bool]$saved.stats } else { $true }
         $savedNoActivate = if ($saved.noActivate -is [bool]) { $saved.noActivate } else { $true }
         $character = if ($saved.character -is [string] -and $saved.character -cin 'bailong','hajimi') { $saved.character } else { 'fish' }
+        $hajimiIdle = @{}
+        foreach ($skin in 'jimiq','jimistd') {
+          $pose = $saved.hajimiIdle.$skin
+          if ($pose -is [string] -and $script:JimiPoses -and $script:JimiPoses[$skin] -and $script:JimiPoses[$skin].Contains($pose)) {
+            $hajimiIdle[$skin] = $pose
+          }
+        }
         $dragonLook = if ($saved.bailongLook -is [string] -and $saved.bailongLook -cin 'happy','daze','puff','star') { $saved.bailongLook } else { 'dynamic' }
         return @{ X = [int]$saved.x; Y = [int]$saved.y; Look = $saved.look; Character = $character
           HajimiLook = if ($saved.hajimiLook -is [string] -and $script:HajimiNames -and $script:HajimiNames.Contains($saved.hajimiLook)) { $saved.hajimiLook } else { 'anime' }
+          HajimiIdle = $hajimiIdle
           BailongLook = $dragonLook; Stats = $showSavedStats; NoActivate = $savedNoActivate
           FishClickActions = $saved.fishClickActions
           SmartLooks = ($saved.smartLooks -is [bool] -and $saved.smartLooks)
@@ -1859,6 +1870,7 @@ if ($saved) {
 }
 Set-PetSize
 if ($saved) {
+  $script:State.HajimiIdle = $saved.HajimiIdle
   Restore-FishClickActions $saved.FishClickActions
   if ($script:BailongLooks.Contains($saved.BailongLook)) { $script:State.BailongLook = $saved.BailongLook }
   if ($saved.Character -eq 'bailong' -and $script:BailongClips) {
@@ -1927,8 +1939,11 @@ function Complete-PetDrag {
         $action = '01','04','05','08','09','17','20','24','25' | Where-Object { $_ -ne $script:Dragon.Id } | Get-Random
         Start-BailongAction $action -Talk
       } elseif ($script:State.Character -eq 'hajimi') {
-        $action = 'happy','hug','reach','panic' | Where-Object { $_ -ne $script:State.HajimiAction.Id } | Get-Random
-        Start-HajimiAction $action
+        $poses = Get-JimiPoses $script:State.HajimiLook
+        $options = if ($poses) { 'pat','react','proud','float' | Where-Object { $poses.Contains($_) } }
+                   else { 'happy','hug','reach','panic' }
+        $action = $options | Where-Object { $_ -ne $script:State.HajimiAction.Id } | Get-Random
+        if ($action) { Start-HajimiAction $action }
       } else {
         $action = Get-FishClickAction
         if ($action -eq 'default') {
@@ -2025,6 +2040,7 @@ function Update-CharacterMenu {
   $itemHajimi.Checked = $hajimiActive
   $itemHajimiLook.Available = $hajimiActive
   $itemHajimiActions.Available = $hajimiActive
+  if ($hajimiActive) { Update-HajimiActionMenu $itemHajimiActions }
   foreach ($option in $itemHajimiLook.DropDownItems) { $option.Checked = $option.Tag -eq $script:State.HajimiLook }
   $itemDragon.Checked = $dragonActive
   $itemDragon.Enabled = [bool]$script:BailongClips
@@ -2206,7 +2222,10 @@ $itemAccount.Add_Click({ Show-AccountDetails })
 $itemTalk.Add_Click({
   $script:State.LastInteraction = Get-Date
   if ($script:Dragon) { Start-BailongAction '01' -Talk }
-  elseif ($script:State.Character -eq 'hajimi') { Start-HajimiAction 'happy' }
+  elseif ($script:State.Character -eq 'hajimi') {
+    if (Get-JimiPoses $script:State.HajimiLook) { Start-HajimiAction 'greet' }
+    else { Start-HajimiAction 'happy' }
+  }
   elseif (-not (Test-PetBubbleProtected)) { Stop-FishAction; Show-Bubble -Text (Get-TalkLine) -Seconds 4 -Expression 'happy' }
   Sync-Frame
 })

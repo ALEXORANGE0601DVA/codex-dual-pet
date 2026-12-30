@@ -37,7 +37,12 @@ if (-not (Test-Path -LiteralPath (Join-Path $script:AssetDir 'hajimi'))) {
   'PASS: No optional Hajimi assets present, skipped art checks'
   return
 }
-Assert-Hajimi (-not (Compare-Object $looks @($script:HajimiLooks.Keys) -CaseSensitive)) 'Wrong Hajimi look set'
+$jimiCounts = [ordered]@{jimiq=33; jimistd=32}
+$jimiLooks = @($jimiCounts.Keys | Where-Object {
+  [IO.File]::Exists((Join-Path $script:AssetDir "hajimi\$_\sit.png"))
+})
+$expectedLooks = $looks + $jimiLooks
+Assert-Hajimi (-not (Compare-Object $expectedLooks @($script:HajimiLooks.Keys) -CaseSensitive)) 'Wrong Hajimi look set'
 $decoded = @{}
 $selected = @{}
 foreach ($look in $looks) {
@@ -58,6 +63,22 @@ foreach ($look in $looks) {
 }
 
 $script:StateFile = Join-Path ([IO.Path]::GetTempPath()) ('pet-hajimi-' + [guid]::NewGuid().ToString('N') + '.json')
+$script:CanvasW = 340
+# Hash actual painted pixels to catch a renderer that draws one fallback for every pose.
+function Get-HajimiFrameHash {
+  $frame = [Drawing.Bitmap]::new($script:CanvasW,562)
+  $stream = [IO.MemoryStream]::new()
+  try {
+    $g = [Drawing.Graphics]::FromImage($frame)
+    try { Draw-HajimiSprite -G $g -Expression (Get-RenderedExpression) -Bob 0 }
+    finally { $g.Dispose() }
+    $box = [PetArt]::AlphaBounds($frame,8,$true)
+    Assert-Hajimi ($box[1]+$box[3] -le 484) 'Hajimi frame overlapped the quota badge'
+    $frame.Save($stream,[Drawing.Imaging.ImageFormat]::Bmp)
+    $stream.Position = 0
+    return (Get-FileHash -InputStream $stream).Hash
+  } finally { $stream.Dispose(); $frame.Dispose() }
+}
 $script:BaseX = 12
 $script:BaseY = 40
 $script:LookFiles = @(Get-PetLookFiles $script:AssetDir)
@@ -65,7 +86,7 @@ $script:LookIndex = 1
 $script:Sprites = @{}
 $script:FishActions = Get-FishActions
 $script:State = @{
-  Character='fish'; HajimiLook='anime'; BailongLook='puff'; SmartLooks=$true
+  Character='fish'; HajimiLook='anime'; HajimiIdle=@{}; BailongLook='puff'; SmartLooks=$true
   FishClickActions=@{}; NoActivate=$true; ShowStats=$true; BodyPercent=85; BadgePercent=120
   TaskBusy=$false; TaskWaiting=$false; Expression='normal'; CompletionUntil=[datetime]::MinValue
 }
@@ -84,13 +105,60 @@ try {
     -not ($itemLook.Available -or $itemFishActions.Available -or $itemBailongLook.Available -or $itemActions.Available)) 'Wrong character menus'
 
   $lookButtons = @($itemHajimiLook.DropDownItems | Where-Object Tag)
-  $actionButtons = @($itemHajimiActions.DropDownItems | Where-Object Tag)
-  Assert-Hajimi (-not (Compare-Object $looks $lookButtons.Tag -CaseSensitive)) 'Missing look menu entries'
-  Assert-Hajimi (-not (Compare-Object $poses $actionButtons.Tag -CaseSensitive)) 'Missing action menu entries'
-  foreach ($button in $lookButtons) {
+  Assert-Hajimi (-not (Compare-Object $expectedLooks $lookButtons.Tag -CaseSensitive)) 'Missing look menu entries'
+
+  # Exercise both optional packs before returning to the original seven. The action
+  # submenu can be rebuilt on each look change, so always use the live buttons.
+  $pin = @{jimiq='pat'; jimistd='sleep'}
+  $pinnedFrames = @{}
+  foreach ($look in $jimiLooks) {
+    ($itemHajimiLook.DropDownItems | Where-Object Tag -eq $look).PerformClick()
+    $saved = Get-SavedState
+    Assert-Hajimi ($saved.Character -eq 'hajimi' -and $saved.HajimiLook -eq $look -and (Get-HajimiIdle $look) -eq 'sit') "Invalid initial look $look"
+    $catalog = Get-JimiPoses $look
+    $groups = @($itemHajimiActions.DropDownItems | Where-Object HasDropDownItems)
+    $buttons = @($groups | ForEach-Object { $_.DropDownItems | Where-Object Tag })
+    Assert-Hajimi ($groups.Count -eq 3 -and $catalog.Count -eq $jimiCounts[$look] -and
+      -not (Compare-Object @($catalog.Keys) $buttons.Tag -CaseSensitive)) "Incorrect actions for $look"
+    $frames = @{}
+    foreach ($button in $buttons) {
+      $id = $button.Tag
+      $path = Get-HajimiArtPath -Look $look -Pose $id
+      Assert-Hajimi ([IO.File]::Exists($path) -and $path -eq (Join-Path $script:AssetDir "hajimi\$look\$id.png")) "Missing or incorrect art for $look / $id"
+      $button.PerformClick()
+      Assert-Hajimi ($script:State.HajimiAction.Id -eq $id -and -not $script:State.TaskBusy) "Wrong action for $look / $id"
+      $frames[$id] = Get-HajimiFrameHash
+      Assert-Hajimi ($script:HajimiFrames.Count -le 3) "Unbounded sprite cache for $look / $id"
+    }
+    Assert-Hajimi (@($frames.Values | Sort-Object -Unique).Count -eq $catalog.Count) "Repeated frame in $look"
+    Set-HajimiIdle $pin[$look]
+    Stop-HajimiAction
+    $pinnedFrames[$look] = $frames[$pin[$look]]
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $pinnedFrames[$look] -and (Get-SavedState).HajimiIdle[$look] -eq $pin[$look]) "Failed to set idle pose for $look"
+    Start-HajimiAction 'write'
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $frames.write) "Pinned pose blocked playback for $look"
+    Stop-HajimiAction
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $pinnedFrames[$look]) "Playback replaced idle pose for $look"
+    $script:State.TaskBusy = $true
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $frames.write) "Wrong work pose for $look"
+    $script:State.TaskWaiting = $true
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $frames.attention) "Wrong waiting pose for $look"
+    $script:State.TaskBusy = $script:State.TaskWaiting = $false
+    $script:State.CompletionUntil = [datetime]::UtcNow.AddSeconds(5)
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $frames.done) "Wrong completion pose for $look"
+    $script:State.CompletionUntil = [datetime]::MinValue
+    $script:Drag = @{Active=$true; Moved=$true}
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $frames.annoyed) "Wrong drag pose for $look"
+    $script:Drag.Active = $false
+    Assert-Hajimi ((Get-HajimiFrameHash) -eq $pinnedFrames[$look]) "Lost idle after drag for $look"
+  }
+  foreach ($look in $looks) {
+    $button = $itemHajimiLook.DropDownItems | Where-Object Tag -eq $look
     $button.PerformClick()
     $saved = Get-SavedState
     Assert-Hajimi ($button.Checked -and $saved.Character -eq 'hajimi' -and $saved.HajimiLook -eq $button.Tag) 'Hajimi selection did not persist'
+    $actionButtons = @($itemHajimiActions.DropDownItems | Where-Object Tag)
+    Assert-Hajimi (-not (Compare-Object $poses $actionButtons.Tag -CaseSensitive)) "Unexpected actions on $look"
   }
   foreach ($button in $actionButtons) {
     $button.PerformClick()
@@ -113,6 +181,12 @@ try {
   Assert-Hajimi ($itemCharacter.Available -and $itemHajimi.Available -and $itemHajimi.Enabled) 'Hajimi depends on the optional dragon'
   $itemHajimi.PerformClick()
   Assert-Hajimi ($script:State.Character -eq 'hajimi' -and $script:State.HajimiLook -eq $saved.HajimiLook) 'Hajimi did not restore its independent look'
+  $script:State.HajimiIdle = (Get-SavedState).HajimiIdle
+  foreach ($look in $jimiLooks) {
+    Select-HajimiLook $look
+    Stop-HajimiAction
+    Assert-Hajimi ((Get-HajimiIdle $look) -eq $pin[$look] -and (Get-HajimiFrameHash) -eq $pinnedFrames[$look]) "Lost independent idle pose for $look"
+  }
   $script:State.TaskBusy = $true
   Select-HajimiLook 'anime'
   Assert-Hajimi ((Get-RenderedExpression) -eq 'normal') 'Look preview hidden by work'

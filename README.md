@@ -1,6 +1,6 @@
 # Codex Dual Pet · 大肥鱼、白龙与哈基米
 
-在 Windows 桌面上查看 Codex 任务状态、剩余额度或 API 余额。默认角色是大肥鱼，支持 13 款形象和 8 种动作。仓库还附带哈基米的 7 款形象和 8 个动作。导入白龙素材后，可以在同一面板切换三个角色。切换角色会保留账户、用量和位置设置。
+在 Windows 桌面上查看 Codex 任务状态、剩余额度或 API 余额。默认角色是大肥鱼，支持 13 款形象和 8 种动作。本地版哈基米有 9 款形象，包含可自选待机姿势的基米奈 Q 版和标准版。导入白龙素材后，可以在同一面板切换三个角色。切换角色会保留账户、用量和位置设置。
 
 本项目基于 [yzcjdxmx/codex-balance-pet](https://github.com/yzcjdxmx/codex-balance-pet) 独立维护，保留上游的 [MIT 许可和署名](LICENSE)。白龙动画、台词和自定义立绘由用户在本机提供。
 
@@ -12,8 +12,8 @@
 </p>
 
 <p>
-  <img src="docs/preview/hajimi-panel.png" width="300" alt="哈基米的七款形象">
-  <img src="docs/preview/hajimi-actions.png" width="300" alt="哈基米的八个动作">
+  <img src="docs/preview/hajimi-panel.png" width="300" alt="哈基米的九款形象">
+  <img src="docs/preview/hajimi-actions.png" width="300" alt="原版哈基米的八个动作">
 </p>
 
 以下示例使用模拟数据。
@@ -115,11 +115,25 @@ pwsh -NoProfile -File .\pet\balance-pet.ps1 -DisableWatchdog
 
 ## 可选的哈基米角色
 
-右键桌宠，打开「桌宠面板 → 哈基米」。在「形象」中可以选择原版哈基米、糖猫玩偶、星猫娘、炫彩、公公、丞相或陛下。工作时更换形象会先预览 3 秒，再恢复任务状态。
+右键桌宠，打开「桌宠面板 → 哈基米」。工作时更换形象会先预览 3 秒，再恢复任务状态。
+
+### 基米奈 Q 版与标准版
+
+在「形象」页最后两张角色卡选择基米奈 Q 版或标准版。打开「动作」，可按日常、工作、互动三组挑选立绘。Q 版有 33 张，标准版有 32 张。
+
+- **点播一次**会临时显示选中的姿势，约 3.6 秒后恢复。
+- **设为待机**后点击一张图，即可将它设为当前形象的待机姿势。选择后会切回点播模式。两款分别记忆，重启后仍保留。
+- 想恢复初始姿势，可以在「日常」里点「设为待机」，再选「默认站姿」。工作、等待回复、完成和拖动会临时显示对应姿势。
+
+<img src="docs/preview/jiminai-actions.png" width="300" alt="把基米奈 Q 版的画画姿势设为待机">
+
+### 原有七款形象
+
+原版哈基米、糖猫玩偶、星猫娘、炫彩、公公、丞相和陛下继续沿用原有菜单。
 
 「动作」页可以点播开心、抱大肥鱼、趴着睡、敲电脑、拎起来、伸爪爪、倒挂和吓一跳。原版与糖猫玩偶各有一套动作图。其余五款为单张立绘，工作时保留造型并显示「工作中」，点播时临时使用原版姿势，约 3.6 秒后恢复。点播不会触发额度查询。
 
-[哈基米素材包](pet/assets/hajimi/) 随仓库提供，内含 24 张透明 PNG、来源说明与许可文件。安装脚本仅复制已知文件，未放置素材时自动隐藏角色。运行时按需加载图片，切换到其他角色时释放哈基米的桌面图像缓存。
+[哈基米素材包](pet/assets/hajimi/) 在本机包含 89 张透明 PNG、来源说明与许可文件。安装脚本仅复制已知文件，未放置素材时自动隐藏角色。运行时按需加载图片，切换到其他角色时释放哈基米的桌面图像缓存。
 
 ## 可选的白龙角色
 
@@ -277,6 +291,7 @@ pwsh -NoProfile -File tests\install.test.ps1
 pwsh -NoProfile -File tests\window-interaction.test.ps1
 pwsh -NoProfile -File tests\sprite-frames.test.ps1
 pwsh -NoProfile -File tests\fish-menu.test.ps1
+pwsh -NoProfile -File tests\hajimi.test.ps1
 pwsh -NoProfile -File tests\pet-panel.test.ps1
 pwsh -NoProfile -File tests\launcher.test.ps1
 ```
@@ -315,7 +330,7 @@ pwsh -NoProfile -File tests\bailong-player.test.ps1
 - **眨眼帧**：`pet-blink.png` 沿用原默认立绘的闭眼表情；配套的 `pet-normal.png` 用 ImageGen 内置工具生成后缩放为 320×400，提示词为「只将默认立绘的闭眼改成蓝色睁眼，保持人物、姿势、服饰、构图与透明背景一致」。这两帧只用于默认形象。
 - 本项目是个人作品，与 OpenAI、DeepSeek 均无关联，未获得其背书；「Codex」「ChatGPT」「DeepSeek」等名称与标识归各自权利人所有。
 - 白龙原包的 `ASSETS.md` 未额外授予美术素材再分发许可。仓库仅包含导入工具和播放逻辑。
-- 哈基米的素材来自 [HachiPet](https://github.com/Hajimi0721owo/HachiPet) 和 [Antigravity Gemini Pet](https://github.com/TEEMO-94/Antigravity-Gemini-Pet)。HachiPet 原版和糖猫玩偶美术按 CC BY-NC-SA 4.0 使用。完整署名、文件映射及不同素材的许可见[哈基米素材说明](pet/assets/hajimi/README.md)。
+- 哈基米的素材来自 [HachiPet](https://github.com/Hajimi0721owo/HachiPet)、[Antigravity Gemini Pet](https://github.com/TEEMO-94/Antigravity-Gemini-Pet) 和 [Jiminai Pet](https://github.com/Lin-xcang/jiminai-pet)。HachiPet 原版、糖猫玩偶和基米奈美术按 CC BY-NC-SA 4.0 使用。完整署名、文件映射及不同素材的许可见[哈基米素材说明](pet/assets/hajimi/README.md)。
 
 ## 📄 License
 
@@ -325,6 +340,6 @@ pwsh -NoProfile -File tests\bailong-player.test.ps1
 
 ## English
 
-**Codex Dual Pet** is a Windows desktop companion based on [Codex Balance Pet](https://github.com/yzcjdxmx/codex-balance-pet). It displays Codex task activity, usage and remaining quota or API balance. It includes a fish character with 13 appearances. Hajimi comes with 7 appearances and 8 actions. Bailong requires a local art pack. See the [artwork credits and licenses](pet/assets/hajimi/README.md) for Hajimi.
+**Codex Dual Pet** is a Windows desktop companion based on [Codex Balance Pet](https://github.com/yzcjdxmx/codex-balance-pet). It displays Codex task activity, usage and remaining quota or API balance. It includes a fish character with 13 appearances. Hajimi has nine appearances. The Jiminai chibi and standard sets include 33 and 32 poses with independent idle preferences. Bailong requires a local art pack. See the [artwork credits and licenses](pet/assets/hajimi/README.md) for Hajimi.
 
 Download and extract this repository, then run `pwsh -NoProfile -File .\tools\install.ps1` from its root. Enable the local balance plugin in Codex. To run without the desktop client, use `pwsh -NoProfile -File .\pet\balance-pet.ps1 -DisableWatchdog`. PowerShell 7, a Node runtime with `node:sqlite` and a configured Codex account are required.

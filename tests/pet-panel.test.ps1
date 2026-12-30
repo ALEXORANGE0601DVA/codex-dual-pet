@@ -30,7 +30,7 @@ Add-Type -TypeDefinition $art -ReferencedAssemblies @([Drawing.Bitmap].Assembly.
 $script:AssetDir=Join-Path $pet 'assets'
 $script:CanvasW=340; $script:SpriteW=320; $script:SpriteH=400; $script:SpriteX=10; $script:SpriteY=84
 $script:BaseX=40; $script:BaseY=40; $script:PetSize=[Drawing.Size]::new(340,562)
-$script:State=@{ Character='fish'; BailongLook='dynamic'; HajimiLook='anime'; NoActivate=$true; ShowStats=$true
+$script:State=@{ Character='fish'; BailongLook='dynamic'; HajimiLook='anime'; HajimiIdle=@{}; NoActivate=$true; ShowStats=$true
   BodyPercent=100; BadgePercent=100; FishClickActions=@{} }
 $script:Form=[BalancePetForm]::new()
 $script:BailongClips=Get-BailongLibrary
@@ -46,6 +46,16 @@ function Invoke-TestButton([string]$Id) {
   $hit=$v.Hit([Drawing.Point]::new($px,$py))
   Assert-Panel ($hit -eq $Id) "Hit $hit instead of $Id"
   $v.Choose($hit)
+}
+function Test-HajimiButtons($Skin,$ActionSkin,$Buttons) {
+  $options=@($Buttons | Where-Object Tag)
+  Assert-Panel ($options.Count -gt 0) "Empty action group for $Skin"
+  foreach ($option in $options) {
+    $id=$option.Tag
+    Assert-Panel ($panel.Art["hajimi-action|$id|$ActionSkin"]) "Missing thumbnail for $Skin $id"
+    Invoke-TestButton "play-$id"
+    Assert-Panel ($script:State.HajimiAction.Id -eq $id -and $script:State.HajimiLook -eq $Skin) "Hajimi action mismatch $Skin $id"
+  }
 }
 try {
   $start=$source.IndexOf('$script:Sprites = @{}')
@@ -143,17 +153,31 @@ try {
       Invoke-TestButton 'shuffle'
       Assert-Panel ($script:State.HajimiLook -ne $skinIds[-1]) 'Hajimi shuffle repeated'
     }
-    foreach ($skin in $skinIds) {
+    # Switch back to the original action grid after testing any grouped skins.
+    $grouped=@($skinIds | Where-Object { $_ -in 'jimiq','jimistd' })
+    foreach ($skin in $grouped) {
+      Invoke-TestButton ('look-'+[array]::IndexOf($skinIds,$skin))
+      Invoke-TestButton 'actions'
+      Assert-Panel ($v.Area('bindings').IsEmpty -and (Get-HajimiIdle $skin) -eq 'sit') "Inherited a binding or idle pose for $skin"
+      foreach ($i in 0,1,2) {
+        Invoke-TestButton "group-$i"
+        Test-HajimiButtons $skin $skin $itemHajimiActions.DropDownItems[$i].DropDownItems
+      }
+      Assert-Panel ((Get-HajimiIdle $skin) -eq 'sit') "Preview changed idle for $skin"
+      Invoke-TestButton 'group-1'
+      Invoke-TestButton 'pin-idle'
+      Invoke-TestButton 'play-write'
+      Assert-Panel ((Get-HajimiIdle $skin) -eq 'write') "Idle selection failed for $skin"
+      Invoke-TestButton 'play-read'
+      Assert-Panel ((Get-HajimiIdle $skin) -eq 'write' -and $script:State.HajimiAction.Id -eq 'read') "Pin mode did not reset for $skin"
+      Invoke-TestButton 'looks'
+    }
+    foreach ($skin in $skinIds | Where-Object { $_ -notin $grouped }) {
       $actionSkin = if ($skin -eq 'tang') { 'tang' } else { 'anime' }
       Invoke-TestButton ('look-'+[array]::IndexOf($skinIds,$skin))
       Invoke-TestButton 'actions'
-      Assert-Panel ($v.Area('bindings').IsEmpty -and $v.Area('group-0').IsEmpty) 'Other character actions leaked'
-      foreach ($option in $itemHajimiActions.DropDownItems | Where-Object Tag) {
-        $id=$option.Tag
-        Assert-Panel ($panel.Art["hajimi-action|$id|$actionSkin"]) "Missing thumbnail for $skin $id"
-        Invoke-TestButton "play-$id"
-        Assert-Panel ($script:State.HajimiAction.Id -eq $id -and $script:State.HajimiLook -eq $skin) "Hajimi action mismatch $skin $id"
-      }
+      Assert-Panel ($v.Area('bindings').IsEmpty -and $v.Area('group-0').IsEmpty -and $v.Area('pin-idle').IsEmpty) 'Other character actions leaked'
+      Test-HajimiButtons $skin $actionSkin $itemHajimiActions.DropDownItems
       Invoke-TestButton 'looks'
     }
     Assert-Panel ($script:State.Bubble -eq '额度快用完了：5h 9%') 'Hajimi hid the current alert'

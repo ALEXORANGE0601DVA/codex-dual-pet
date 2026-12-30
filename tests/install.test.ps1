@@ -73,6 +73,10 @@ for ($installTestPass = 1; $installTestPass -le 2; $installTestPass++) {
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'bailong.ps1')) 'Bailong skin support was not installed.'
   Assert-InstallTest (Test-Path -LiteralPath (Join-Path $installTestPet 'hajimi.ps1')) 'Hajimi support was not installed.'
   if (Test-Path -LiteralPath (Join-Path $installTestRepo 'pet\assets\hajimi') -PathType Container) {
+    foreach ($pack in @{Id='jimiq'; Count=33},@{Id='jimistd'; Count=32}) {
+      $poses = @($hajimiFiles | Where-Object { $_ -like "$($pack.Id)\*.png" } | Sort-Object -Unique)
+      Assert-InstallTest ($poses.Count -eq $pack.Count) "Incomplete Jiminai allowlist for $($pack.Id)"
+    }
     foreach ($relative in $hajimiFiles) {
       $sourceArt = Join-Path $installTestRepo "pet\assets\hajimi\$relative"
       if (-not [IO.File]::Exists($sourceArt)) { continue }
@@ -101,17 +105,36 @@ Copy-PetPackageFiles (Join-Path $installTestRepo 'plugin\plugins\balance') $fixt
 Assert-InstallTest ([IO.File]::Exists((Join-Path $installedPet 'hajimi.ps1'))) 'An install without Hajimi images lost the module.'
 Assert-InstallTest (-not [IO.Directory]::Exists((Join-Path $installedPet 'assets\hajimi'))) 'Unexpected optional assets.'
 Assert-InstallTest ([IO.File]::Exists((Join-Path $fixtureCache '.mcp.json')) -and -not [IO.File]::Exists((Join-Path $fixtureCache 'private.txt'))) 'Plugin cache copy included unrelated data or lost metadata.'
-$optionalFiles = 'assets\hajimi\anime\sit.png', 'assets\hajimi\tang\noodle_work.png', 'assets\hajimi\emperor\sit.png',
-  'assets\hajimi\README.md', 'assets\hajimi\licenses\gemini\LICENSE', 'assets\hajimi\licenses\hachi\LICENSES\CC-BY-NC-SA-4.0.txt'
-$privateFiles = 'assets\private.txt','assets\hajimi\anime\personal.png','assets\hajimi\licenses\private.txt','assets\hajimi\state.json'
-foreach ($relative in $optionalFiles + $privateFiles) {
-  $inputFile = Join-Path $fixturePet $relative
-  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($inputFile))
-  [IO.File]::WriteAllText($inputFile, "fixture $relative")
+# A legacy library with seven skins must install without the Jiminai packs.
+$optionalFiles = foreach ($skin in 'anime','tang','classic','prism','eunuch','minister','emperor') {
+  "assets\hajimi\$skin\sit.png"
 }
-& $partialInstaller -CodexHome $partialHome -NoRestart | Out-Null
-foreach ($relative in $optionalFiles) {
-  Assert-InstallTest ([IO.File]::ReadAllText((Join-Path $installedPet $relative)) -ceq "fixture $relative") "Missing packaged file $relative"
+$optionalFiles += 'assets\hajimi\tang\noodle_work.png', 'assets\hajimi\README.md',
+  'assets\hajimi\licenses\gemini\LICENSE', 'assets\hajimi\licenses\hachi\LICENSES\CC-BY-NC-SA-4.0.txt'
+
+# Install a sparse pair of V2 packs, with unknown files beside the artwork.
+$jiminaiFiles = 'assets\hajimi\jimiq\sit.png', 'assets\hajimi\jimiq\idle-three.png', 'assets\hajimi\jimiq\swamped.png',
+  'assets\hajimi\jimistd\sit.png', 'assets\hajimi\jimistd\peek-wide-right.png', 'assets\hajimi\jimistd\greet-noon.png',
+  'assets\hajimi\licenses\jiminai\LICENSE', 'assets\hajimi\licenses\jiminai\LICENSE-skin', 'assets\hajimi\licenses\jiminai\THIRD-PARTY-NOTICES.md'
+$privateFiles = 'assets\private.txt','assets\hajimi\anime\personal.png','assets\hajimi\licenses\private.txt','assets\hajimi\state.json',
+  'assets\hajimi\jimiq\personal.png','assets\hajimi\jimiq\front.png','assets\hajimi\jimistd\skin.json',
+  'assets\hajimi\jimistd\swamped.png','assets\hajimi\licenses\jiminai\private.txt'
+foreach ($addV2 in $false,$true) {
+  $inputs = if ($addV2) { $jiminaiFiles + $privateFiles } else { $optionalFiles }
+  foreach ($relative in $inputs) {
+    $inputFile = Join-Path $fixturePet $relative
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($inputFile))
+    [IO.File]::WriteAllText($inputFile, "fixture $relative")
+  }
+  & $partialInstaller -CodexHome $partialHome -NoRestart | Out-Null
+  foreach ($relative in $optionalFiles + $jiminaiFiles) {
+    $outputFile = Join-Path $installedPet $relative
+    if (-not $addV2 -and $relative -in $jiminaiFiles) {
+      Assert-InstallTest (-not [IO.File]::Exists($outputFile)) "Legacy install created absent file $relative"
+    } else {
+      Assert-InstallTest ([IO.File]::ReadAllText($outputFile) -ceq "fixture $relative") "Missing packaged file $relative"
+    }
+  }
 }
 foreach ($relative in $privateFiles) {
   Assert-InstallTest (-not [IO.File]::Exists((Join-Path $installedPet $relative))) "Unrelated file copied $relative"

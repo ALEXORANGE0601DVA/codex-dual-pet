@@ -1,6 +1,14 @@
 # 哈基米桌宠立绘
 
-本机桌宠从以下两个项目提取了 24 张透明 PNG，供个人非商业使用。仅使用静态立绘，未引入上游程序、语音、配乐、舞蹈或账号服务。按桌宠显示需要移除多余透明边距，等比缩放至最长边 384 像素并预留透明边缘，原版坐姿、眨眼与笑脸使用相同对齐基准。
+本机桌宠从以下三个项目整理了 89 张透明 PNG，供个人非商业使用。仅使用静态立绘，未引入上游程序、语音、配乐、舞蹈或账号服务。按桌宠显示需要移除多余透明边距，等比缩放至最长边 384 像素并预留透明边缘，原版坐姿、眨眼与笑脸使用相同对齐基准。
+
+## 基米奈 · 哈基米 V2
+
+两套立绘来自 [Lin-xcang/jiminai-pet](https://github.com/Lin-xcang/jiminai-pet/tree/5dc0adf4e182fff98ee2a5a3c05b2c3f9d1fb1e6/skins) 的 [Q 版](https://github.com/Lin-xcang/jiminai-pet/blob/5dc0adf4e182fff98ee2a5a3c05b2c3f9d1fb1e6/skins/gemini/skin.json) 和 [标准版](https://github.com/Lin-xcang/jiminai-pet/blob/5dc0adf4e182fff98ee2a5a3c05b2c3f9d1fb1e6/skins/gemini-standard/skin.json)。角色立绘来自 [CrossPet / lokicorvus](https://github.com/lokicorvus/crosspet/tree/main/characters/gemini)，参考社区的 Gemini 娘同人设定。Lin-xcang / Jiminai Pet 对画框、颜色与透明度做了适配，部分问候图经 AI 辅助重绘。Gemini 是 Google LLC 的商标，本同人作品与 Google LLC 无关。
+
+本机按清单读取 68 项静态姿势，裁去多余透明边距，等比缩放并转换为带透明通道的调色板 PNG。文件沿用原图基名，`idle.webp` 改名为 `sit.png`。两套的 `drag` 与各自的 `annoyed` 相同，标准版的 `idle-three` 与 `hum` 相同，均只保存一份。`jimiq` 目录有 33 张，`jimistd` 目录有 32 张。
+
+立绘与本次适配沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，要求署名、非商业使用及相同方式共享。保留上游[素材许可](licenses/jiminai/LICENSE-skin)、[第三方声明](licenses/jiminai/THIRD-PARTY-NOTICES.md)与[程序许可](licenses/jiminai/LICENSE)。上游对立牌等第三方素材另外注明原始权利限制，分享前请核对[原声明](https://github.com/Lin-xcang/jiminai-pet/blob/5dc0adf4e182fff98ee2a5a3c05b2c3f9d1fb1e6/LICENSE-skin)。本次仅在本地使用。
 
 ## HachiPet
 
